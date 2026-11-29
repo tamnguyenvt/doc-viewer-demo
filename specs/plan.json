@@ -1,3 +1,11 @@
 {
-  "stories": []
+  "stories": [
+    {"id": "DOCVIEWER Story 1", "title": "Search every document of a vehicle by its VIN", "dependsOn": []},
+    {"id": "DOCVIEWER Story 2", "title": "Keep answering when a source system fails", "dependsOn": ["DOCVIEWER Story 1"]},
+    {"id": "DOCVIEWER Story 3", "title": "Serve the last known documents of a failed source", "dependsOn": ["DOCVIEWER Story 2"]},
+    {"id": "DOCVIEWER Story 6", "title": "Ask a source system once for searches of the same VIN at the same time", "dependsOn": ["DOCVIEWER Story 3"]},
+    {"id": "DOCVIEWER Story 7", "title": "Rest a source system that keeps failing", "dependsOn": ["DOCVIEWER Story 3"]},
+    {"id": "DOCVIEWER Story 4", "title": "See how each search and each source fared", "dependsOn": ["DOCVIEWER Story 2"]},
+    {"id": "DOCVIEWER Story 5", "title": "Try every search from its published contract", "dependsOn": ["DOCVIEWER Story 3"]}
+  ]
 }

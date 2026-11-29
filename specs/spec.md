@@ -1,12 +1,12 @@
-# [PRODUCT NAME] — specs
+# Unified Document Viewer — specs
 
 What the product must do and why, one spec per part of it. Each spec numbers
-its own stories, FR and SC under its prefix: `spec-core.md` holds
-`CORE Story 1`, `CORE-FR-001`, `CORE-SC-001`.
+its own stories, FR and SC under its prefix: `spec-doc-viewer.md` holds
+`DOCVIEWER Story 1`, `DOCVIEWER-FR-001`, `DOCVIEWER-SC-001`.
 
 | Spec | Prefix | What it covers |
 |---|---|---|
-| [Core](spec-core.md) | CORE | [One sentence: the part of the product this spec holds.] |
+| [Document Viewer](spec-doc-viewer.md) | DOCVIEWER | One search by VIN over the Sales and Service systems, answering with every document of the vehicle in one list. |
 
 - [plan.json](plan.json) — every story and the stories it depends on: the roadmap.
 - [manifest.md](manifest.md) — how work on a story is carried out and finished here.

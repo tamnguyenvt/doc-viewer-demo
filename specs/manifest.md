@@ -31,7 +31,7 @@ changed only by asking the user.
 
 - **While working**: unstaged — leave every change unstaged until the story or fix is finished; the user stages what they have read, and /sdd-finish commits
 - **Message**: Conventional Commits — `<type>(<scope>): <summary>`, e.g. `feat(core): …`, `fix: …`
-- **Handoff notes**: committed — a story's handoff note is committed with its work, so another machine resumes from it; with **While working** unstaged, it waits in the working tree with the rest of the work
+- **Handoff notes**: ignored — handoff notes stay on this machine, never committed; `specs/.gitignore` lists `handoff/`
 - **Co-Authored-By**: yes — end each commit with the agent's Co-Authored-By line
 
 ## Finishing
