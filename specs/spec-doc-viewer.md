@@ -21,8 +21,8 @@ what it can when one of the systems is down.
 - Q: What does the store hold? → A: The last documents each source returned for each VIN, for 10 minutes after they were fetched; when that source then fails or times out, the stored copy is returned in its place, marked as possibly out of date with the time it was fetched ([DOCVIEWER-FR-013](#docviewer-fr-013), [DOCVIEWER-FR-014](#docviewer-fr-014)).
 - Q: What happens when a source fails and nothing of it is stored? → A: The documents of the other source are still returned, with each source's outcome — answered, served from the stored copy, or unavailable; a source not answering within 5 seconds counts as failed; only when neither source yields anything does the search fail ([DOCVIEWER-FR-009](#docviewer-fr-009) to [DOCVIEWER-FR-012](#docviewer-fr-012), Edge Cases).
 - Q: What makes a VIN valid? → A: Exactly 17 letters and digits, none of them I, O or Q, case ignored and surrounding spaces trimmed; the check digit is not checked; an invalid VIN is refused with its reason and no source is asked ([DOCVIEWER-FR-002](#docviewer-fr-002), Edge Cases).
-- Q: What does each document carry, and in what order is the list? → A: Its source system, its id in that source system, its type, its title, its date and a link to open it in that source system; newest first; documents of the two sources are never merged as duplicates; a VIN with no documents gives an empty list, not an error ([DOCVIEWER-FR-005](#docviewer-fr-005) to [DOCVIEWER-FR-007](#docviewer-fr-007)).
-- Q: Is the VIN recorded in full when a search is recorded? → A: Yes: the VIN is taken as data that is not sensitive, so it is recorded in full, unmasked; documents' titles, links and contents stay out of every record ([DOCVIEWER-FR-015](#docviewer-fr-015), Assumptions).
+- Q: What does each document carry, and in what order is the list? → A: Its source system, its id in that source system, its type, its title, its date and a link to open it in that source system; the list is not sorted; documents of the two sources are never merged as duplicates; a VIN with no documents gives an empty list, not an error ([DOCVIEWER-FR-005](#docviewer-fr-005) to [DOCVIEWER-FR-007](#docviewer-fr-007)).
+- Q: Is the VIN recorded in full when a search is recorded? → A: Yes: the VIN is taken as data that is not sensitive, so it is recorded in full, unmasked; documents' titles, links and bodies stay out of every record ([DOCVIEWER-FR-015](#docviewer-fr-015), Assumptions).
 - Q: Does the spec hold how the system bears load — sharing, reusing or limiting requests to the source systems? → A: Only sharing and resting: while a request to a source system for a VIN is on its way, every other search of that VIN waits for its outcome instead of asking that source system again; a source system that keeps failing is not asked for a while; limiting requests and any measured criterion of scale stay out, as the challenge asks only that scalability be considered, with no number ([DOCVIEWER-FR-025](#docviewer-fr-025), [DOCVIEWER-FR-026](#docviewer-fr-026), Out of Scope).
 - Q: What does an error tell the client? → A: Its reason and, where a source is in question, the source's name; never anything of the system's insides ([DOCVIEWER-FR-022](#docviewer-fr-022)).
 - Q: Are the key entities written now? → A: No: they are to be filled in later (Key Entities).
@@ -36,11 +36,11 @@ what it can when one of the systems is down.
 
 ### DOCVIEWER Story 1 - Search every document of a vehicle by its VIN (Priority: P1)
 
-**Status**: Todo
+**Status**: Done
 
 A member of the dealership staff enters a VIN once. The Document Viewer asks
 the Sales System and the Service System at the same time and answers with one
-list of every document of that vehicle from both, newest first, each saying
+list of every document of that vehicle from both, each saying
 which source system holds it.
 
 **Why this priority**: It is the product: a single search over both source systems.
@@ -54,12 +54,11 @@ without either source system being asked.
 **Acceptance Scenarios**:
 
 1. **Given** both source systems hold documents for a VIN, **When** the user searches that VIN, **Then** one list holds every document of both source systems, each carrying its source system, its id there, its type, its title, its date and a link to open it there ([DOCVIEWER-FR-001](#docviewer-fr-001), [DOCVIEWER-FR-004](#docviewer-fr-004), [DOCVIEWER-FR-005](#docviewer-fr-005), [DOCVIEWER-SC-003](#docviewer-sc-003)).
-2. **Given** both source systems answer, **When** the user searches a VIN, **Then** the list is ordered by document date, newest first ([DOCVIEWER-FR-006](#docviewer-fr-006)).
-3. **Given** each source system takes a known time to answer, **When** the user searches a VIN, **Then** both are asked at the same time and the search takes no longer than the slower of the two plus 300 ms ([DOCVIEWER-FR-003](#docviewer-fr-003), [DOCVIEWER-SC-001](#docviewer-sc-001)).
-4. **Given** the VIN is typed in lower case with spaces around it, **When** the user searches it, **Then** it is searched as the same VIN in upper case without the spaces ([DOCVIEWER-FR-002](#docviewer-fr-002)).
-5. **Given** a VIN that is not 17 characters long, or holds I, O, Q or a character that is neither letter nor digit, **When** the user searches it, **Then** the search is refused with the reason and neither source system is asked ([DOCVIEWER-FR-002](#docviewer-fr-002), [DOCVIEWER-SC-004](#docviewer-sc-004)).
-6. **Given** a valid VIN that neither source system holds documents for, **When** the user searches it, **Then** the answer is an empty list, not an error ([DOCVIEWER-FR-007](#docviewer-fr-007)).
-7. **Given** the mocked source systems hold sample documents for a known set of VINs, **When** the user searches one of them, **Then** the documents of that VIN, and only those, are returned ([DOCVIEWER-FR-008](#docviewer-fr-008)).
+2. **Given** each source system takes a known time to answer, **When** the user searches a VIN, **Then** both are asked at the same time and the search takes no longer than the slower of the two plus 300 ms ([DOCVIEWER-FR-003](#docviewer-fr-003), [DOCVIEWER-SC-001](#docviewer-sc-001)).
+3. **Given** the VIN is typed in lower case with spaces around it, **When** the user searches it, **Then** it is searched as the same VIN in upper case without the spaces ([DOCVIEWER-FR-002](#docviewer-fr-002)).
+4. **Given** a VIN that is not 17 characters long, or holds I, O, Q or a character that is neither letter nor digit, **When** the user searches it, **Then** the search is refused with the reason and neither source system is asked ([DOCVIEWER-FR-002](#docviewer-fr-002), [DOCVIEWER-SC-004](#docviewer-sc-004)).
+5. **Given** a valid VIN that neither source system holds documents for, **When** the user searches it, **Then** the answer is an empty list, not an error ([DOCVIEWER-FR-007](#docviewer-fr-007)).
+6. **Given** the mocked source systems hold sample documents for a known set of VINs, **When** the user searches one of them, **Then** the documents of that VIN, and only those, are returned ([DOCVIEWER-FR-008](#docviewer-fr-008)).
 
 ---
 
@@ -179,7 +178,7 @@ next search reaches it once, and later searches reach it as usual.
 
 Whoever runs the viewer can tell, for every search, how long it took and how
 each source system answered, and can follow over time how often each source system fails
-and how slow it is — without document contents ever being recorded.
+and how slow it is — without document bodies ever being recorded.
 
 **Why this priority**: It lets a failing or slowing source system be noticed before
 users complain; the product works without it.
@@ -193,7 +192,7 @@ searches run.
 
 1. **Given** any search, **When** it ends, **Then** a record of it holds the full VIN, each source system's outcome and time taken, the total time and one id that follows the search across both source systems' requests ([DOCVIEWER-FR-015](#docviewer-fr-015), [DOCVIEWER-SC-005](#docviewer-sc-005)).
 2. **Given** a set of searches with known outcomes, **When** the counts are read, **Then** the number of searches and of each source system's outcomes of every kind, and each source system's time taken, match them ([DOCVIEWER-FR-016](#docviewer-fr-016)).
-3. **Given** any search, **When** its record is read, **Then** it holds no title, link or content of any document ([DOCVIEWER-FR-015](#docviewer-fr-015)).
+3. **Given** any search, **When** its record is read, **Then** it holds no title, link or body of any document ([DOCVIEWER-FR-015](#docviewer-fr-015)).
 
 ---
 
@@ -235,7 +234,6 @@ and one served from the stored copy, and each answers as the contract says.
 - A search cancelled by the client — its requests already sent still run, and their answers are stored ([DOCVIEWER-FR-013](#docviewer-fr-013)).
 - A source system's last 5 requests failed — not asked for 30 seconds; its copy or unavailable, at once ([DOCVIEWER-FR-026](#docviewer-fr-026)).
 - Both fail, nothing stored — the search fails, naming both ([DOCVIEWER-FR-012](#docviewer-fr-012)).
-- Two documents with the same date — ordered by source system, then by their id there, so the order never changes between searches ([DOCVIEWER-FR-006](#docviewer-fr-006)).
 - The same document id in both source systems — two documents, one per system, never merged ([DOCVIEWER-FR-004](#docviewer-fr-004)).
 
 ## Requirements *(mandatory)*
@@ -251,8 +249,7 @@ and one served from the stored copy, and each answers as the contract says.
 
 - <a id="docviewer-fr-003"></a>**DOCVIEWER-FR-003**: The system MUST ask the Sales System and the Service System for the VIN at the same time, not one after the other.
 - <a id="docviewer-fr-004"></a>**DOCVIEWER-FR-004**: The system MUST answer with one list holding the documents of both source systems, never merging a document of one with a document of the other.
-- <a id="docviewer-fr-005"></a>**DOCVIEWER-FR-005**: Each document in the list MUST carry its source system, its id in that source system, its type, its title, its date and a link to open it in that source system.
-- <a id="docviewer-fr-006"></a>**DOCVIEWER-FR-006**: The list MUST be ordered by document date, newest first; documents of the same date by source system, then by their id there.
+- <a id="docviewer-fr-005"></a>**DOCVIEWER-FR-005**: Each document in the list MUST carry its source system, its id in that source system, its type, its title, its date, a link to open it in that source system, and that source system's own content, as it gives it.
 - <a id="docviewer-fr-007"></a>**DOCVIEWER-FR-007**: A valid VIN neither source system holds documents for MUST be answered with an empty list, not an error.
 
 **Source systems**
@@ -277,7 +274,7 @@ and one served from the stored copy, and each answers as the contract says.
 
 **Observability**
 
-- <a id="docviewer-fr-015"></a>**DOCVIEWER-FR-015**: The system MUST record each search with the full VIN, each source system's outcome and time taken, the total time and one id that follows the search across both source systems' requests, and MUST never record a document's title, link or content.
+- <a id="docviewer-fr-015"></a>**DOCVIEWER-FR-015**: The system MUST record each search with the full VIN, each source system's outcome and time taken, the total time and one id that follows the search across both source systems' requests, and MUST never record a document's title, link or body.
 - <a id="docviewer-fr-016"></a>**DOCVIEWER-FR-016**: The system MUST count searches and each source system's outcomes, and measure each source system's time taken, readable while it runs.
 
 **Contract**
@@ -307,15 +304,17 @@ and one served from the stored copy, and each answers as the contract says.
 - A VIN is taken as data that is not sensitive: it names a vehicle, and is printed on it for anyone to read; it is recorded unmasked. The documents, which name customers, are what is kept out of records.
 - The sample documents cover a few known VINs, enough to show every outcome.
 - One search serves one dealership; documents are not split by dealership.
+- A change of a source system's schema is not yet answered in a way older clients can still read ([DOCVIEWER-FR-005](#docviewer-fr-005)).
 
 ## Out of Scope
 
 - A user interface; the client side is stubbed by the contract and its examples ([DOCVIEWER-FR-017](#docviewer-fr-017)).
 - Connecting to real Sales or Service systems.
 - Uploading, editing or deleting documents.
-- Showing a document's content; the list links to it in its source system.
-- Filtering, grouping or paging the list; a search answers with every document of the VIN at once.
+- Showing a document's body; the list links to it in its source system.
+- Sorting, filtering, grouping or paging the list; a search answers with every document of the VIN at once.
 - Checking the VIN's check digit.
+- Backward compatibility of a document's source data across schema versions; in this phase each source system's data has one version.
 - Signing in and permissions.
 - Limiting requests to the source systems under load, and any measured criterion of scale.
 - The System Design Document, the README with its AI Collaboration Narrative, and the video: deliverables of the challenge, not features of the product.

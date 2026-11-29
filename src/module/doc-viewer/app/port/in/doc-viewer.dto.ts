@@ -1,0 +1,42 @@
+import { dto, groupByType, z } from "../../../../shared/app/port/in/index";
+
+/** A document's content as the Sales System gives it. */
+const SaleDocumentContentFields = z.object({
+  documentId: z.string(),
+  documentType: z.string(),
+  title: z.string(),
+  issuedAt: z.string(),
+  link: z.string(),
+});
+
+/** A record's content as the Service System gives it. */
+const ServiceRecordContentFields = z.object({
+  recordId: z.string(),
+  category: z.string(),
+  title: z.string(),
+  performedAt: z.string(),
+  url: z.string(),
+});
+
+/** One document of a vehicle: the source system holding it, its id, type, title and date there, a link to open it there, and its content as that source system gives it. */
+const VehicleDocumentFields = z.object({
+  source: z.enum(["sales", "service"]),
+  id: z.string(),
+  type: z.string(),
+  title: z.string(),
+  date: z.string(),
+  url: z.string(),
+  content: z.union([SaleDocumentContentFields, ServiceRecordContentFields]),
+});
+
+/** Every document of the vehicle a VIN names, from both source systems. */
+const VehicleDocumentListSchema = dto(
+  "VehicleDocumentList",
+  z.object({ vin: z.string(), documents: z.array(VehicleDocumentFields) }),
+);
+
+export const DocViewerDTOs = groupByType([VehicleDocumentListSchema]);
+
+export namespace DocViewerDTOs {
+  export type VehicleDocumentList = z.infer<typeof VehicleDocumentListSchema>;
+}

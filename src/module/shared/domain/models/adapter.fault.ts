@@ -1,0 +1,12 @@
+import { DomainFault } from "./domain.fault";
+
+/** What stands behind a driven port refusing or out of reach. */
+export class AdapterFault extends DomainFault {}
+
+// Doc Viewer
+
+/** The address a source system's API is set at is no URL. */
+export class InvalidSourceApiUrlFault extends AdapterFault {}
+
+/** A source system's API could not be reached, or answered with an error. */
+export class FailedSourceApiFault extends AdapterFault {}

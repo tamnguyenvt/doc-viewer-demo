@@ -10,14 +10,14 @@ src/module/
   doc-viewer/              Doc Viewer Service
     app/                   use cases, app/port/in, app/port/out
     domain/                models, services
-    infra/                 Redis, the source systems' HTTP clients, each with an InMemory twin
+    infra/                 Redis; http/: the source systems' HTTP clients; in-memory/: their twins
     presentation/http/     Hono routes and the OpenAPI contract
     tests/
-    module.ts, infra.ts
+    module.ts              what other modules import of it: nothing yet
     main.ts                this service's composition root
   mock-sales/              fake Sales System
-    presentation/http/     routes and sample data, no other layer
-    tests/
+    presentation/http/     routes and sample data, no other layer, no tests
+    module.ts              the routes, for the doc-viewer's tests
     main.ts
   mock-service-system/     fake Service System, laid out as mock-sales
 specs/                     spec, this document, decisions
@@ -112,6 +112,7 @@ None. Stubbed by the OpenAPI contract and cURL examples.
 | Redis | Copies live 10 minutes, so no durable store is needed; locks with TTL and pub/sub share one view across instances. |
 | Elastic APM | Logs, metrics and traces from one agent, viewed in Kibana. |
 | Biome, dependency-cruiser | Lint/format; keep the architecture's layers clean. |
+| Jest (ts-jest) | Unit and HTTP tests, each use case driven through its port over `InMemory*` adapters. |
 | Docker Compose | Standardize local development. |
 
 ## 4. Data Stores
@@ -153,7 +154,9 @@ None.
 
 - Tests in one `tests/` folder per module, its folders mirroring the
   module's layers (`tests/app/…`, `tests/infra/…`);
-- Checks: Biome, dependency-cruiser.
+- Tests: Jest (ts-jest), `pnpm test`;
+- Checks: Biome (`pnpm lint`), TypeScript (`pnpm typecheck`),
+  dependency-cruiser (`pnpm lint:deps`).
 
 ## 9. Future Considerations / Roadmap
 

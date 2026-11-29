@@ -1,0 +1,27 @@
+{
+  "1HGCM82633A004352": [
+    {
+      "documentId": "SL-1001",
+      "documentType": "purchase-contract",
+      "title": "Purchase contract",
+      "issuedAt": "2023-05-10T09:00:00.000Z",
+      "link": "https://sales.example/documents/SL-1001"
+    },
+    {
+      "documentId": "SL-1002",
+      "documentType": "warranty",
+      "title": "Extended warranty",
+      "issuedAt": "2024-02-01T14:30:00.000Z",
+      "link": "https://sales.example/documents/SL-1002"
+    }
+  ],
+  "WVWZZZ1JZXW000001": [
+    {
+      "documentId": "SL-2001",
+      "documentType": "invoice",
+      "title": "Sales invoice",
+      "issuedAt": "2022-11-03T11:15:00.000Z",
+      "link": "https://sales.example/documents/SL-2001"
+    }
+  ]
+}

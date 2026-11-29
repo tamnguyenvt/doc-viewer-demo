@@ -1,0 +1,31 @@
+{
+  "name": "unified-document-viewer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "commonjs",
+  "scripts": {
+    "start:doc-viewer": "tsx src/module/doc-viewer/main.ts",
+    "start:mock-sales": "tsx src/module/mock-sales/main.ts",
+    "start:mock-service-system": "tsx src/module/mock-service-system/main.ts",
+    "test": "jest",
+    "lint": "biome check .",
+    "typecheck": "tsc --noEmit",
+    "lint:deps": "depcruise src"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.11",
+    "@hono/zod-openapi": "^1.6.3",
+    "hono": "^4.13.23",
+    "tsx": "^4.23.15",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.9",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^26.6.11",
+    "dependency-cruiser": "^18.9.0",
+    "jest": "^30.5.2",
+    "ts-jest": "^29.4.15",
+    "typescript": "^5.9.3"
+  }
+}

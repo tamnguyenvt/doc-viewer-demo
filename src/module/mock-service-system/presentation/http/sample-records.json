@@ -1,0 +1,27 @@
+{
+  "1HGCM82633A004352": [
+    {
+      "recordId": "SR-3001",
+      "category": "service-report",
+      "title": "First service",
+      "performedAt": "2023-11-20T08:00:00.000Z",
+      "url": "https://service.example/records/SR-3001"
+    },
+    {
+      "recordId": "SR-3002",
+      "category": "repair-order",
+      "title": "Brake pads replaced",
+      "performedAt": "2024-08-05T10:45:00.000Z",
+      "url": "https://service.example/records/SR-3002"
+    }
+  ],
+  "JH4KA9650MC000002": [
+    {
+      "recordId": "SR-4001",
+      "category": "inspection",
+      "title": "Annual inspection",
+      "performedAt": "2024-04-12T13:20:00.000Z",
+      "url": "https://service.example/records/SR-4001"
+    }
+  ]
+}
