@@ -2,6 +2,7 @@ import {
   FailedSourceApiFault,
   type ForFetchingSaleApi,
   InvalidSourceApiUrlFault,
+  MalformedSourceApiAnswerFault,
   type RawSaleApiDocument,
 } from "../../app/port/out/fetching-sale-api.port";
 
@@ -42,13 +43,13 @@ export class HttpSaleApi implements ForFetchingSaleApi {
     }
     // the parse error is left out: its message may quote the body, and so a document
     const saleApiBody = (await saleApiResponse.json().catch(() => {
-      throw new FailedSourceApiFault({
+      throw new MalformedSourceApiAnswerFault({
         message: "The Sales API answered with something that is not JSON.",
         fix: SALE_API_FIX,
       });
     })) as { documents?: unknown } | null;
     if (!Array.isArray(saleApiBody?.documents)) {
-      throw new FailedSourceApiFault({
+      throw new MalformedSourceApiAnswerFault({
         message: "The Sales API answered without a list of documents.",
         fix: SALE_API_FIX,
       });

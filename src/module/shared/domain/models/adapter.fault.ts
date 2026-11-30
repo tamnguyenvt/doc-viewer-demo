@@ -10,3 +10,6 @@ export class InvalidSourceApiUrlFault extends AdapterFault {}
 
 /** A source system's API could not be reached, or answered with an error. */
 export class FailedSourceApiFault extends AdapterFault {}
+
+/** A source system's API answered with something that is not its list. */
+export class MalformedSourceApiAnswerFault extends AdapterFault {}

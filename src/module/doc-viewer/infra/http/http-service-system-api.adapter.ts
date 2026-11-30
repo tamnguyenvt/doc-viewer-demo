@@ -2,6 +2,7 @@ import {
   FailedSourceApiFault,
   type ForFetchingServiceSystemApi,
   InvalidSourceApiUrlFault,
+  MalformedSourceApiAnswerFault,
   type RawServiceSystemApiRecord,
 } from "../../app/port/out/fetching-service-system-api.port";
 
@@ -45,13 +46,13 @@ export class HttpServiceSystemApi implements ForFetchingServiceSystemApi {
     }
     // the parse error is left out: its message may quote the body, and so a document
     const serviceSystemApiBody = (await serviceSystemApiResponse.json().catch(() => {
-      throw new FailedSourceApiFault({
+      throw new MalformedSourceApiAnswerFault({
         message: "The Service System API answered with something that is not JSON.",
         fix: SERVICE_SYSTEM_API_FIX,
       });
     })) as { records?: unknown } | null;
     if (!Array.isArray(serviceSystemApiBody?.records)) {
-      throw new FailedSourceApiFault({
+      throw new MalformedSourceApiAnswerFault({
         message: "The Service System API answered without a list of records.",
         fix: SERVICE_SYSTEM_API_FIX,
       });

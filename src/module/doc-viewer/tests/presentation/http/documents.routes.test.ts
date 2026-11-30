@@ -19,9 +19,17 @@ function serveOnFreePort(fetchHandler: Parameters<typeof serve>[0]["fetch"]): Pr
   });
 }
 
-async function createDocumentsApp() {
-  const saleApiUrl = await serveOnFreePort(createSaleDocumentsRoutes().fetch);
-  const serviceSystemApiUrl = await serveOnFreePort(createServiceRecordsRoutes().fetch);
+async function createDocumentsApp({
+  saleMockBehaviour,
+  serviceMockBehaviour,
+}: {
+  saleMockBehaviour?: Parameters<typeof createSaleDocumentsRoutes>[0];
+  serviceMockBehaviour?: Parameters<typeof createServiceRecordsRoutes>[0];
+} = {}) {
+  const saleApiUrl = await serveOnFreePort(createSaleDocumentsRoutes(saleMockBehaviour).fetch);
+  const serviceSystemApiUrl = await serveOnFreePort(
+    createServiceRecordsRoutes(serviceMockBehaviour).fetch,
+  );
   const searchingDocuments = new SearchingDocuments({
     saleApi: new HttpSaleApi(saleApiUrl),
     serviceSystemApi: new HttpServiceSystemApi(serviceSystemApiUrl),
@@ -74,6 +82,75 @@ describe("GET /vehicles/{vin}/documents over the mocked source systems", () => {
     expect(await response.json()).toEqual({
       name: "InvalidVinFault",
       message: expect.any(String),
+      fix: expect.any(String),
+    });
+  });
+});
+
+describe("GET /vehicles/{vin}/documents over mocked source systems set to fail", () => {
+  it.each([
+    [
+      "the Sales System set to fail",
+      { saleMockBehaviour: { behaviour: "fail" } },
+      "sales",
+      "The Sales System could not be reached, or answered with an error.",
+    ],
+    [
+      "the Service System set to answer with something malformed",
+      { serviceMockBehaviour: { behaviour: "malformed" } },
+      "service",
+      "The Service System answered with something that cannot be read as documents.",
+    ],
+    [
+      "the Sales System set to answer after 5.2 seconds",
+      { saleMockBehaviour: { behaviour: "slow", delayMs: 5_200 } },
+      "sales",
+      "The Sales System did not answer within 5 seconds.",
+    ],
+    [
+      "the Service System set to answer after 5.2 seconds",
+      { serviceMockBehaviour: { behaviour: "slow", delayMs: 5_200 } },
+      "service",
+      "The Service System did not answer within 5 seconds.",
+    ],
+  ] as const)(
+    "answers 200 with the other's documents and names %s as unavailable (scenario 6)",
+    async (_case, mockBehaviours, unavailableSourceName, unavailableReasonText) => {
+      const documentsApp = await createDocumentsApp(mockBehaviours);
+
+      const response = await documentsApp.request("/vehicles/1HGCM82633A004352/documents");
+
+      expect(response.status).toBe(200);
+      const vehicleDocumentListBody = await response.json();
+      expect(Object.keys(vehicleDocumentListBody.unavailableSources)).toEqual([
+        unavailableSourceName,
+      ]);
+      expect(
+        vehicleDocumentListBody.documents.every(
+          (documentBody: { source: string }) => documentBody.source !== unavailableSourceName,
+        ),
+      ).toBe(true);
+      expect(vehicleDocumentListBody.unavailableSources[unavailableSourceName].message).toBe(
+        unavailableReasonText,
+      );
+      expect(vehicleDocumentListBody.documents).toHaveLength(2);
+    },
+    10_000,
+  );
+
+  it("answers 503 naming both source systems when both are set to fail (scenario 6)", async () => {
+    const documentsApp = await createDocumentsApp({
+      saleMockBehaviour: { behaviour: "fail" },
+      serviceMockBehaviour: { behaviour: "fail" },
+    });
+
+    const response = await documentsApp.request("/vehicles/1HGCM82633A004352/documents");
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({
+      name: "UnavailableSourcesFault",
+      message:
+        "None of the source systems yields documents for this VIN: the Sales System, the Service System.",
       fix: expect.any(String),
     });
   });

@@ -1,5 +1,8 @@
 import { InMemoryReporter } from "../../../shared/infra";
-import { FailedSourceApiFault } from "../../app/port/out/fetching-sale-api.port";
+import {
+  FailedSourceApiFault,
+  MalformedSourceApiAnswerFault,
+} from "../../app/port/out/fetching-sale-api.port";
 import { SearchingDocuments } from "../../app/searching-documents.use-case";
 import { InMemorySaleApi } from "../../infra/in-memory/in-memory-sale-api.adapter";
 import { InMemoryServiceSystemApi } from "../../infra/in-memory/in-memory-service-system-api.adapter";
@@ -180,38 +183,172 @@ describe("SearchingDocuments", () => {
     expect(vehicleDocumentListDTO.type).toBe("VehicleDocumentList");
   });
 
+  it("answers an internal fault in the system's own words when something unforeseen goes wrong, and reports it", async () => {
+    const saleApi = new InMemorySaleApi();
+    saleApi.answerError = new TypeError("Cannot read properties of undefined");
+    const { searchingDocuments, reporter } = createSearchingDocuments({ saleApi });
+
+    const faultDTO = await searchingDocuments.searchDocuments(KNOWN_VIN);
+
+    expect(faultDTO).toEqual({
+      type: "Fault",
+      data: {
+        name: "InternalFault",
+        message: "Something went wrong on our side.",
+        fix: expect.any(String),
+      },
+    });
+    expect(reporter.problems).toHaveLength(1);
+  });
+});
+
+describe("SearchingDocuments when a source system fails", () => {
+  function createFailedSaleApi(answerError: Error) {
+    const saleApi = new InMemorySaleApi({ [KNOWN_VIN]: [saleApiDocument] });
+    saleApi.answerError = answerError;
+    return saleApi;
+  }
+
+  function createFailedServiceSystemApi(answerError: Error) {
+    const serviceSystemApi = new InMemoryServiceSystemApi({
+      [KNOWN_VIN]: [serviceSystemApiRecord],
+    });
+    serviceSystemApi.answerError = answerError;
+    return serviceSystemApi;
+  }
+
+  const failedServiceSystemApiFault = new FailedSourceApiFault({
+    message: "The Service System API answered 503.",
+    fix: "Check that the Service System runs at the address SERVICE_URL names.",
+  });
+
+  it("names no source system as unavailable when both answer (scenario 1)", async () => {
+    const { searchingDocuments } = createSearchingDocuments();
+
+    const vehicleDocumentListDTO = await searchingDocuments.searchDocuments(KNOWN_VIN);
+
+    expect(vehicleDocumentListDTO.type).toBe("VehicleDocumentList");
+    expect(vehicleDocumentListDTO.data).not.toHaveProperty("unavailableSources");
+  });
+
+  it("returns the Sales System's documents and names the Service System unavailable, with the reason, when it fails (scenario 2)", async () => {
+    const { searchingDocuments, reporter } = createSearchingDocuments({
+      serviceSystemApi: createFailedServiceSystemApi(failedServiceSystemApiFault),
+    });
+
+    const vehicleDocumentListDTO = await searchingDocuments.searchDocuments(KNOWN_VIN);
+
+    expect(vehicleDocumentListDTO).toEqual({
+      type: "VehicleDocumentList",
+      data: {
+        vin: KNOWN_VIN,
+        documents: [expect.objectContaining({ source: "sales", id: "S-100" })],
+        unavailableSources: {
+          service: {
+            name: "UnavailableSourceFault",
+            message: "The Service System could not be reached, or answered with an error.",
+            fix: expect.any(String),
+          },
+        },
+      },
+    });
+    expect(reporter.problems).toEqual([failedServiceSystemApiFault]);
+  });
+
+  it("counts the Sales System as failed when it does not answer within 5 seconds, answering within 5.5 seconds (scenario 3)", async () => {
+    const { searchingDocuments } = createSearchingDocuments({
+      saleApi: new InMemorySaleApi({ [KNOWN_VIN]: [saleApiDocument] }, 5_200),
+    });
+
+    const startedAt = Date.now();
+    const vehicleDocumentListDTO = await searchingDocuments.searchDocuments(KNOWN_VIN);
+    const elapsedMs = Date.now() - startedAt;
+
+    expect(elapsedMs).toBeLessThan(5_500);
+    expect(vehicleDocumentListDTO).toEqual({
+      type: "VehicleDocumentList",
+      data: {
+        vin: KNOWN_VIN,
+        documents: [expect.objectContaining({ source: "service", id: "R-200" })],
+        unavailableSources: {
+          sales: expect.objectContaining({
+            message: "The Sales System did not answer within 5 seconds.",
+          }),
+        },
+      },
+    });
+  }, 10_000);
+
   it.each([
     [
-      "a source system's API fails",
-      Object.assign(new InMemorySaleApi(), {
-        fetchVehicleDocuments: async (): Promise<never> => {
-          throw new FailedSourceApiFault({
-            message: "The Sales API answered 503.",
-            fix: "Check that the Sales System runs at the address SALES_URL names.",
-          });
-        },
-      }),
-    ],
-    [
-      "a source system lists a document that cannot be read",
+      "lists a document that cannot be read",
       new InMemorySaleApi({ [KNOWN_VIN]: [{ ...saleApiDocument, link: "javascript:alert(1)" }] }),
     ],
+    [
+      "answers with something that is not a list of documents",
+      createFailedSaleApi(
+        new MalformedSourceApiAnswerFault({
+          message: "The Sales API answered with something that is not JSON.",
+          fix: "Check that the Sales System runs at the address SALES_URL names.",
+        }),
+      ),
+    ],
   ])(
-    "answers an internal fault in the system's own words when %s, and reports it",
+    "counts the Sales System as failed when it %s, returning the Service System's documents (scenario 4)",
     async (_case, saleApi) => {
       const { searchingDocuments, reporter } = createSearchingDocuments({ saleApi });
 
-      const faultDTO = await searchingDocuments.searchDocuments(KNOWN_VIN);
+      const vehicleDocumentListDTO = await searchingDocuments.searchDocuments(KNOWN_VIN);
 
-      expect(faultDTO).toEqual({
-        type: "Fault",
+      expect(vehicleDocumentListDTO).toEqual({
+        type: "VehicleDocumentList",
         data: {
-          name: "InternalFault",
-          message: "Something went wrong on our side.",
-          fix: expect.any(String),
+          vin: KNOWN_VIN,
+          documents: [expect.objectContaining({ source: "service", id: "R-200" })],
+          unavailableSources: {
+            sales: expect.objectContaining({
+              message: "The Sales System answered with something that cannot be read as documents.",
+            }),
+          },
         },
       });
       expect(reporter.problems).toHaveLength(1);
     },
   );
+
+  it("fails the search naming both source systems as unavailable when both fail (scenario 5)", async () => {
+    const { searchingDocuments, reporter } = createSearchingDocuments({
+      saleApi: createFailedSaleApi(
+        new FailedSourceApiFault({ message: "The Sales API answered 503.", fix: "…" }),
+      ),
+      serviceSystemApi: createFailedServiceSystemApi(failedServiceSystemApiFault),
+    });
+
+    const faultDTO = await searchingDocuments.searchDocuments(KNOWN_VIN);
+
+    expect(faultDTO).toEqual({
+      type: "Fault",
+      data: {
+        name: "UnavailableSourcesFault",
+        message: expect.stringMatching(/Sales System.*Service System/),
+        fix: expect.any(String),
+      },
+    });
+    expect(reporter.problems).toHaveLength(2);
+  });
+
+  it("tells the reason and the source system in question, and nothing of the system's insides (scenario 7)", async () => {
+    const { searchingDocuments } = createSearchingDocuments({
+      serviceSystemApi: createFailedServiceSystemApi(failedServiceSystemApiFault),
+    });
+
+    const vehicleDocumentListDTO = await searchingDocuments.searchDocuments(KNOWN_VIN);
+
+    const unavailableSourceText = JSON.stringify(
+      vehicleDocumentListDTO.type === "VehicleDocumentList" &&
+        vehicleDocumentListDTO.data.unavailableSources,
+    );
+    expect(unavailableSourceText).toContain("Service System");
+    expect(unavailableSourceText).not.toMatch(/API|SERVICE_URL|503/);
+  });
 });

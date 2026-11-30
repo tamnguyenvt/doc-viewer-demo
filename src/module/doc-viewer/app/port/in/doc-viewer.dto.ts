@@ -1,4 +1,4 @@
-import { dto, groupByType, z } from "../../../../shared/app/port/in/index";
+import { dto, FaultDTOs, groupByType, z } from "../../../../shared/app/port/in/index";
 
 /** A document's content as the Sales System gives it. */
 const SaleDocumentContentFields = z.object({
@@ -29,10 +29,19 @@ const VehicleDocumentFields = z.object({
   content: z.union([SaleDocumentContentFields, ServiceRecordContentFields]),
 });
 
-/** Every document of the vehicle a VIN names, from both source systems. */
+/** Every document of the vehicle a VIN names, from both source systems; each source system that yields nothing is named with the reason, and none is named when both answer. */
 const VehicleDocumentListSchema = dto(
   "VehicleDocumentList",
-  z.object({ vin: z.string(), documents: z.array(VehicleDocumentFields) }),
+  z.object({
+    vin: z.string(),
+    documents: z.array(VehicleDocumentFields),
+    unavailableSources: z
+      .object({
+        sales: FaultDTOs.Fault.shape.data.optional(),
+        service: FaultDTOs.Fault.shape.data.optional(),
+      })
+      .optional(),
+  }),
 );
 
 export const DocViewerDTOs = groupByType([VehicleDocumentListSchema]);

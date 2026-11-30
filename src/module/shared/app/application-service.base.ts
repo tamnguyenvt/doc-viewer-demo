@@ -10,6 +10,11 @@ export abstract class ApplicationService {
     this.#reporter = reporter;
   }
 
+  /** Logs a problem the operation answers past, such as a source it does without. */
+  protected reportProblem(problemError: Error): void {
+    this.#reporter.reportProblem(problemError);
+  }
+
   /** The operation's answer, or the fault it raised as a DTO; an internal fault is reported first. */
   protected async answerWithFaultDTO<Answer>(
     operation: () => Promise<Answer>,

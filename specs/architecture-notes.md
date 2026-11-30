@@ -100,7 +100,21 @@ None.
 
 ## 8. Development & Testing Environment
 
-None.
+### NOTE-007: The mocked source systems are set at start
+
+From [DOCVIEWER Story 2](spec-doc-viewer.md#docviewer-story-2---keep-answering-when-a-source-system-fails-priority-p1). Each mock reads its behaviour once, when it starts:
+`SALES_BEHAVIOUR` or `SERVICE_BEHAVIOUR` — `answer` (the default), `fail`
+(503), `slow` (answers after `SALES_DELAY_MS` or `SERVICE_DELAY_MS`, 6000 by
+default, a delay refused with any other behaviour) or `malformed` (200 with a
+body that is not JSON). A value it cannot read stops it at start. It has no route to
+change it while it runs: another behaviour is another start. Tests hand the
+same behaviour to `createSaleDocumentsRoutes()` and
+`createServiceRecordsRoutes()`.
+
+```bash
+SALES_BEHAVIOUR=fail pnpm start:mock-sales
+SERVICE_BEHAVIOUR=slow SERVICE_DELAY_MS=6000 pnpm start:mock-service-system
+```
 
 ## 9. Future Considerations / Roadmap
 

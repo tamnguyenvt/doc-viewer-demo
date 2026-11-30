@@ -1,6 +1,7 @@
 export {
   FailedSourceApiFault,
   InvalidSourceApiUrlFault,
+  MalformedSourceApiAnswerFault,
 } from "../../../../shared/domain/models/adapter.fault";
 
 /** A record as the Service System API lists it, before the domain reads it. */
