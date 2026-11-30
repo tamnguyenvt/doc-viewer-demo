@@ -50,7 +50,7 @@ None.
 
 | Key / channel | Holds | Lives |
 |---|---|---|
-| `copy:<source>:<vin>` | the last documents of the source for the VIN, with `fetchedAt` | 10 min |
+| `cache:<source>:<vin>` | the last answer of the source for the VIN, as the JSON of its documents, each `{ metadata, content }` with its `fetchedAt` | 10 min |
 | `inflight:<source>:<vin>` | the lock of the call on its way; its value is the `callId` | 5.5 s |
 | `result:<source>:<vin>:<callId>` | the outcome of that call, for searches waiting on it | 10 s |
 | `breaker:<source>` | the breaker open, and when it opened | 30 s |
@@ -61,6 +61,33 @@ None.
 A waiting search reads `result:…` after it subscribes, since pub/sub keeps no
 message for a subscriber that came late. When `breaker:<source>` expires, the
 breaker is half-open.
+
+### NOTE-008: A cache is written without waiting, and read only when its source fails
+
+From [DOCVIEWER Story 3](spec-doc-viewer.md#docviewer-story-3---serve-the-last-known-documents-of-a-failed-source-priority-p2). Each answer a source gives is written to `cache:<source>:<vin>`
+without the search waiting for it, even when it came after the 5 seconds a
+search waits; a cache is read only when that source fails. Its documents are read
+again by the source's own factory, marked `fromCache`, with the `fetchedAt` of
+the answer. `ForManagingVehicleDocumentCache` takes the documents a source
+answered; the repository writes its documents as JSON and parses them back, each
+document is read again by its source's factory, which refuses a `fetchedAt`
+that is no time; what is no list of documents is no cache. The 10 minutes are the key's own
+expiry, `PXAT` the fetch's `fetchedAt` plus
+`CachingSourcePolicy.cacheLifetimeMs`: past it Redis gives no key, and so no cache;
+`InMemorySourceCacheRepository` expires each by the `ForReadingClock` port in
+the same way. Redis
+out of reach costs a search its caches, never the search: the client is
+created with `disableOfflineQueue`, so a command fails at once, and with
+`commandOptions: { timeout: 300, rejectInFlight: true }`, so a command Redis
+does not answer within 300 ms fails too, sent or not, keeping a failed source's
+search within 5.5 seconds. While the client is not `isReady` the repository
+sends no command, a write doing nothing and a read finding no cache, and the
+outage is reported once, by the client's `error`; any other failure is
+reported. Redis is reached at `REDIS_URL`, `redis://localhost:6379` by
+default.
+
+**Why**: a search waits for no write it does not need, and an expired cache is
+gone where it is kept, with no second check of its age — the user's call.
 
 ## 5. External Integrations / APIs
 

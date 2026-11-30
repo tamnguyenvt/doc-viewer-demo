@@ -1,0 +1,6 @@
+# Redis for the Doc Viewer Service's cache (NOTE-008); the services themselves run by pnpm start:*
+services:
+  redis:
+    image: redis:7.4-alpine
+    ports:
+      - "127.0.0.1:6379:6379"

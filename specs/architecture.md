@@ -21,7 +21,7 @@ src/module/
     main.ts
   mock-service-system/     fake Service System, laid out as mock-sales
 specs/                     spec, this document, decisions
-docker-compose.yml         one container per service, one image, its own main.ts
+docker-compose.yml         one container per service, one image, its own main.ts; Redis alone for now, the services run by pnpm start:*
 ```
 
 Laid out as the charter's hexagonal architecture, each service holding its

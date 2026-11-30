@@ -13,3 +13,6 @@ export class FailedSourceApiFault extends AdapterFault {}
 
 /** A source system's API answered with something that is not its list. */
 export class MalformedSourceApiAnswerFault extends AdapterFault {}
+
+/** The store of the source systems' last answers could not be reached, or refused a command. */
+export class FailedSourceCacheStoreFault extends AdapterFault {}

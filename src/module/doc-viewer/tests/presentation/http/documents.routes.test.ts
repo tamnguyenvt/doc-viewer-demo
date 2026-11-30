@@ -3,9 +3,14 @@ import { type ServerType, serve } from "@hono/node-server";
 import { createSaleDocumentsRoutes } from "../../../../mock-sales/module";
 import { createServiceRecordsRoutes } from "../../../../mock-service-system/module";
 import { InMemoryReporter } from "../../../../shared/infra";
+import { FailedSourceApiFault } from "../../../app/port/out/fetching-sale-api.port";
 import { SearchingDocuments } from "../../../app/searching-documents.use-case";
 import { HttpSaleApi } from "../../../infra/http/http-sale-api.adapter";
 import { HttpServiceSystemApi } from "../../../infra/http/http-service-system-api.adapter";
+import { InMemoryClock } from "../../../infra/in-memory/in-memory-clock.adapter";
+import { InMemorySaleApi } from "../../../infra/in-memory/in-memory-sale-api.adapter";
+import { InMemoryServiceSystemApi } from "../../../infra/in-memory/in-memory-service-system-api.adapter";
+import { InMemorySourceCacheRepository } from "../../../infra/in-memory/in-memory-source-cache-repository.adapter";
 import { createDocumentsRoutes } from "../../../presentation/http/documents.routes";
 
 let mockServers: ServerType[] = [];
@@ -30,9 +35,12 @@ async function createDocumentsApp({
   const serviceSystemApiUrl = await serveOnFreePort(
     createServiceRecordsRoutes(serviceMockBehaviour).fetch,
   );
+  const clock = new InMemoryClock(new Date("2026-11-30T10:00:00.000Z"));
   const searchingDocuments = new SearchingDocuments({
     saleApi: new HttpSaleApi(saleApiUrl),
     serviceSystemApi: new HttpServiceSystemApi(serviceSystemApiUrl),
+    sourceCacheRepository: new InMemorySourceCacheRepository(clock),
+    clock,
     reporter: new InMemoryReporter(),
   });
   return createDocumentsRoutes(searchingDocuments);
@@ -56,8 +64,8 @@ describe("GET /vehicles/{vin}/documents over the mocked source systems", () => {
     expect(vehicleDocumentListBody.vin).toBe("1HGCM82633A004352");
     expect(
       vehicleDocumentListBody.documents.map(
-        (documentBody: { source: string; id: string }) =>
-          `${documentBody.source}:${documentBody.id}`,
+        (documentBody: { metadata: { source: string; id: string } }) =>
+          `${documentBody.metadata.source}:${documentBody.metadata.id}`,
       ),
     ).toEqual(["sales:SL-1001", "sales:SL-1002", "service:SR-3001", "service:SR-3002"]);
   });
@@ -69,7 +77,9 @@ describe("GET /vehicles/{vin}/documents over the mocked source systems", () => {
 
     const vehicleDocumentListBody = await response.json();
     expect(
-      vehicleDocumentListBody.documents.map((documentBody: { id: string }) => documentBody.id),
+      vehicleDocumentListBody.documents.map(
+        (documentBody: { metadata: { id: string } }) => documentBody.metadata.id,
+      ),
     ).toEqual(["SL-2001"]);
   });
 
@@ -93,13 +103,13 @@ describe("GET /vehicles/{vin}/documents over mocked source systems set to fail",
       "the Sales System set to fail",
       { saleMockBehaviour: { behaviour: "fail" } },
       "sales",
-      "The Sales System could not be reached, or answered with an error.",
+      "The Sales System could not be fetched.",
     ],
     [
       "the Service System set to answer with something malformed",
       { serviceMockBehaviour: { behaviour: "malformed" } },
       "service",
-      "The Service System answered with something that cannot be read as documents.",
+      "The Service System could not be fetched.",
     ],
     [
       "the Sales System set to answer after 5.2 seconds",
@@ -127,7 +137,8 @@ describe("GET /vehicles/{vin}/documents over mocked source systems set to fail",
       ]);
       expect(
         vehicleDocumentListBody.documents.every(
-          (documentBody: { source: string }) => documentBody.source !== unavailableSourceName,
+          (documentBody: { metadata: { source: string } }) =>
+            documentBody.metadata.source !== unavailableSourceName,
         ),
       ).toBe(true);
       expect(vehicleDocumentListBody.unavailableSources[unavailableSourceName].message).toBe(
@@ -153,5 +164,56 @@ describe("GET /vehicles/{vin}/documents over mocked source systems set to fail",
         "None of the source systems yields documents for this VIN: the Sales System, the Service System.",
       fix: expect.any(String),
     });
+  });
+});
+
+describe("GET /vehicles/{vin}/documents when the client cancels its search", () => {
+  it("still caches the answer of the cancelled search, and serves it once the source system fails (DOCVIEWER-FR-013)", async () => {
+    const serviceSystemApi = new InMemoryServiceSystemApi(
+      {
+        "1HGCM82633A004352": [
+          {
+            recordId: "R-200",
+            category: "service-report",
+            title: "First service",
+            performedAt: "2024-09-15T08:30:00.000Z",
+            url: "https://service.example/records/R-200",
+          },
+        ],
+      },
+      300,
+    );
+    const clock = new InMemoryClock(new Date("2026-11-30T10:00:00.000Z"));
+    const documentsUrl = await serveOnFreePort(
+      createDocumentsRoutes(
+        new SearchingDocuments({
+          saleApi: new InMemorySaleApi(),
+          serviceSystemApi,
+          sourceCacheRepository: new InMemorySourceCacheRepository(clock),
+          clock,
+          reporter: new InMemoryReporter(),
+        }),
+      ).fetch,
+    );
+    const searchAbortController = new AbortController();
+    const cancelledSearchPromise = fetch(`${documentsUrl}/vehicles/1HGCM82633A004352/documents`, {
+      signal: searchAbortController.signal,
+    });
+    setTimeout(() => searchAbortController.abort(), 50);
+    await expect(cancelledSearchPromise).rejects.toThrow();
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    serviceSystemApi.answerError = new FailedSourceApiFault({
+      message: "The Service System API answered 503.",
+      fix: "…",
+    });
+
+    const response = await fetch(`${documentsUrl}/vehicles/1HGCM82633A004352/documents`);
+
+    expect(response.status).toBe(200);
+    expect((await response.json()).documents).toEqual([
+      expect.objectContaining({
+        metadata: expect.objectContaining({ source: "service", id: "R-200", fromCache: true }),
+      }),
+    ]);
   });
 });

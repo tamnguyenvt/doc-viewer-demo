@@ -1,6 +1,7 @@
 import { z } from "../../../../shared/domain/libs/validator.lib";
 import { SourceSystem } from "./source-system.value-object";
 import { VehicleDocument } from "./vehicle-document";
+import { VehicleDocumentMetadata } from "./vehicle-document-metadata.value-object";
 
 /** A document the Sales System holds, with its content as the Sales System gives it. */
 export type SaleDocumentContent = z.infer<typeof SaleDocument.schema>;
@@ -14,14 +15,20 @@ export class SaleDocument extends VehicleDocument<SaleDocumentContent> {
     link: z.url({ protocol: /^https?$/ }),
   });
 
-  constructor(saleDocumentContent: SaleDocumentContent) {
+  constructor(
+    saleDocumentContent: SaleDocumentContent,
+    fetchingMetadata: Pick<VehicleDocumentMetadata, "fetchedAt" | "fromCache">,
+  ) {
     super({
-      source: SourceSystem.SALES,
-      id: saleDocumentContent.documentId,
-      type: saleDocumentContent.documentType,
-      title: saleDocumentContent.title,
-      date: new Date(saleDocumentContent.issuedAt),
-      url: saleDocumentContent.link,
+      metadata: new VehicleDocumentMetadata({
+        source: SourceSystem.SALES,
+        id: saleDocumentContent.documentId,
+        type: saleDocumentContent.documentType,
+        title: saleDocumentContent.title,
+        fetchedAt: fetchingMetadata.fetchedAt,
+        url: saleDocumentContent.link,
+        fromCache: fetchingMetadata.fromCache,
+      }),
       content: saleDocumentContent,
     });
   }
