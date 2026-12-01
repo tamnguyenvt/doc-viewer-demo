@@ -2,6 +2,9 @@
   "name": "unified-document-viewer",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": ">=20.12"
+  },
   "type": "commonjs",
   "scripts": {
     "start:doc-viewer": "tsx src/module/doc-viewer/main.ts",

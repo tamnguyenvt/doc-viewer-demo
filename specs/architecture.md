@@ -14,7 +14,7 @@ src/module/
     presentation/http/     Hono routes and the OpenAPI contract
     tests/
     module.ts              what other modules import of it: nothing yet
-    main.ts                this service's composition root
+    main.ts                this service's composition root, reading its settings (NOTE-010)
   mock-sales/              fake Sales System
     presentation/http/     routes and sample data, no other layer, no tests
     module.ts              the routes, for the doc-viewer's tests
@@ -85,6 +85,7 @@ flowchart LR
 4. Both sources give nothing → the search fails.
 
 Notes: [NOTE-001](architecture-notes.md#note-001-a-cancelled-search-still-finishes-its-source-requests),
+[NOTE-009](architecture-notes.md#note-009-a-request-on-its-way-is-shared-through-redis-by-every-instance),
 [NOTE-002](architecture-notes.md#note-002-breaker-states),
 [NOTE-003](architecture-notes.md#note-003-breaker-state-is-synced-by-pubsub-failures-are-counted-per-instance).
 

@@ -10,6 +10,9 @@ export class MalformedSourceDocumentFault extends DomainFault {}
 /** A source system did not answer within the time a search waits for it. */
 export class LateSourceAnswerFault extends ApplicationFault {}
 
+/** The request to a source system that another search sent, and this one waited on, failed. */
+export class FailedSharedSourceRequestFault extends ApplicationFault {}
+
 /** A source system yields nothing for a search; the other's documents are still answered. */
 export class UnavailableSourceFault extends ApplicationFault {}
 

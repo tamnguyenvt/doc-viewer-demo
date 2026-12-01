@@ -124,7 +124,7 @@ marked as possibly out of date with the time of the first search; more than
 
 ### DOCVIEWER Story 6 - Ask a source system once for searches of the same VIN at the same time (Priority: P2)
 
-**Status**: Todo
+**Status**: Done
 
 When a user cancels a search and searches again, or several users search the
 same VIN at once, each source system is asked once: every search that comes

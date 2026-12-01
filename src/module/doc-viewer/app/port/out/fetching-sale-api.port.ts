@@ -1,19 +1,13 @@
+import type { ForFetchingSourceApi, RawSourceDocument } from "./fetching-source-api.port";
+
 export {
   FailedSourceApiFault,
+  InvalidSourceApiTimeoutFault,
   InvalidSourceApiUrlFault,
   MalformedSourceApiAnswerFault,
 } from "../../../../shared/domain/models/adapter.fault";
 
-/** A document as the Sales API lists it, before the domain reads it. */
-export interface RawSaleApiDocument {
-  documentId: string;
-  documentType: string;
-  title: string;
-  issuedAt: string;
-  link: string;
-}
-
-export interface ForFetchingSaleApi {
-  /** The documents the Sales API lists for a VIN; none where it holds none. */
-  fetchVehicleDocuments(vin: string): Promise<RawSaleApiDocument[]>;
+export interface ForFetchingSaleApi extends ForFetchingSourceApi {
+  /** The documents the Sales API lists for a VIN, each as every source system's document is handed over; none where it holds none. */
+  fetchVehicleDocuments(vin: string): Promise<RawSourceDocument[]>;
 }

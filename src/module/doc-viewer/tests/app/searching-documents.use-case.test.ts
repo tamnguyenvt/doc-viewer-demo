@@ -3,15 +3,20 @@ import {
   FailedSourceApiFault,
   MalformedSourceApiAnswerFault,
 } from "../../app/port/out/fetching-sale-api.port";
+import { FailedSourceRequestLockFault } from "../../app/port/out/locking-source-request.port";
 import { SearchingDocuments } from "../../app/searching-documents.use-case";
 import { InMemoryClock } from "../../infra/in-memory/in-memory-clock.adapter";
 import { InMemorySaleApi } from "../../infra/in-memory/in-memory-sale-api.adapter";
 import { InMemoryServiceSystemApi } from "../../infra/in-memory/in-memory-service-system-api.adapter";
 import { InMemorySourceCacheRepository } from "../../infra/in-memory/in-memory-source-cache-repository.adapter";
+import { InMemorySourceRequestLock } from "../../infra/in-memory/in-memory-source-request-lock.adapter";
 
 const KNOWN_VIN = "1HGCM82633A004352";
 
 const FIRST_SEARCH_TIME = "2026-11-30T10:00:00.000Z";
+
+/** The clock of the source systems' twins a test makes itself, reading the time of the first search. */
+const firstSearchClock = new InMemoryClock(new Date(FIRST_SEARCH_TIME));
 
 const saleApiDocument = {
   documentId: "S-100",
@@ -30,10 +35,11 @@ const serviceSystemApiRecord = {
 };
 
 function createSearchingDocuments({
-  saleApi = new InMemorySaleApi({ [KNOWN_VIN]: [saleApiDocument] }),
-  serviceSystemApi = new InMemoryServiceSystemApi({ [KNOWN_VIN]: [serviceSystemApiRecord] }),
   clock = new InMemoryClock(new Date(FIRST_SEARCH_TIME)),
+  saleApi = new InMemorySaleApi(clock, { [KNOWN_VIN]: [saleApiDocument] }),
+  serviceSystemApi = new InMemoryServiceSystemApi(clock, { [KNOWN_VIN]: [serviceSystemApiRecord] }),
   sourceCacheRepository = new InMemorySourceCacheRepository(clock),
+  sourceRequestLock = new InMemorySourceRequestLock(clock),
 } = {}) {
   const reporter = new InMemoryReporter();
   return {
@@ -41,12 +47,14 @@ function createSearchingDocuments({
       saleApi,
       serviceSystemApi,
       sourceCacheRepository,
+      sourceRequestLock,
       clock,
       reporter,
     }),
     saleApi,
     serviceSystemApi,
     sourceCacheRepository,
+    sourceRequestLock,
     clock,
     reporter,
   };
@@ -92,8 +100,10 @@ describe("SearchingDocuments", () => {
 
   it("keeps a document of each source system with the same id apart, never merged (scenario 1)", async () => {
     const { searchingDocuments } = createSearchingDocuments({
-      saleApi: new InMemorySaleApi({ [KNOWN_VIN]: [{ ...saleApiDocument, documentId: "D-1" }] }),
-      serviceSystemApi: new InMemoryServiceSystemApi({
+      saleApi: new InMemorySaleApi(firstSearchClock, {
+        [KNOWN_VIN]: [{ ...saleApiDocument, documentId: "D-1" }],
+      }),
+      serviceSystemApi: new InMemoryServiceSystemApi(firstSearchClock, {
         [KNOWN_VIN]: [{ ...serviceSystemApiRecord, recordId: "D-1" }],
       }),
     });
@@ -115,8 +125,9 @@ describe("SearchingDocuments", () => {
 
   it("asks both source systems at the same time, taking no longer than the slower plus 300 ms (scenario 2)", async () => {
     const { searchingDocuments } = createSearchingDocuments({
-      saleApi: new InMemorySaleApi({ [KNOWN_VIN]: [saleApiDocument] }, 400),
+      saleApi: new InMemorySaleApi(firstSearchClock, { [KNOWN_VIN]: [saleApiDocument] }, 400),
       serviceSystemApi: new InMemoryServiceSystemApi(
+        firstSearchClock,
         { [KNOWN_VIN]: [serviceSystemApiRecord] },
         500,
       ),
@@ -202,7 +213,7 @@ describe("SearchingDocuments", () => {
   });
 
   it("counts a source system as failed when something unforeseen goes wrong on its path, telling only that it could not be fetched, and reports it", async () => {
-    const saleApi = new InMemorySaleApi();
+    const saleApi = new InMemorySaleApi(firstSearchClock);
     saleApi.answerError = new TypeError("Cannot read properties of undefined");
     const { searchingDocuments, reporter } = createSearchingDocuments({ saleApi });
 
@@ -230,7 +241,7 @@ describe("SearchingDocuments", () => {
   });
 
   it("serves the cache of a source system when something unforeseen goes wrong on its path", async () => {
-    const saleApi = new InMemorySaleApi({ [KNOWN_VIN]: [saleApiDocument] });
+    const saleApi = new InMemorySaleApi(firstSearchClock, { [KNOWN_VIN]: [saleApiDocument] });
     const { searchingDocuments } = createSearchingDocuments({ saleApi });
     await searchingDocuments.searchDocuments(KNOWN_VIN);
     saleApi.answerError = new TypeError("Cannot read properties of undefined");
@@ -242,7 +253,8 @@ describe("SearchingDocuments", () => {
         vehicleDocumentListDTO.data.documents,
     ).toContainEqual(
       expect.objectContaining({
-        metadata: expect.objectContaining({ source: "sales", id: "S-100", fromCache: true }),
+        metadata: expect.objectContaining({ source: "sales", id: "S-100" }),
+        fromCache: true,
       }),
     );
   });
@@ -250,13 +262,13 @@ describe("SearchingDocuments", () => {
 
 describe("SearchingDocuments when a source system fails", () => {
   function createFailedSaleApi(answerError: Error) {
-    const saleApi = new InMemorySaleApi({ [KNOWN_VIN]: [saleApiDocument] });
+    const saleApi = new InMemorySaleApi(firstSearchClock, { [KNOWN_VIN]: [saleApiDocument] });
     saleApi.answerError = answerError;
     return saleApi;
   }
 
   function createFailedServiceSystemApi(answerError: Error) {
-    const serviceSystemApi = new InMemoryServiceSystemApi({
+    const serviceSystemApi = new InMemoryServiceSystemApi(firstSearchClock, {
       [KNOWN_VIN]: [serviceSystemApiRecord],
     });
     serviceSystemApi.answerError = answerError;
@@ -307,7 +319,7 @@ describe("SearchingDocuments when a source system fails", () => {
 
   it("counts the Sales System as failed when it does not answer within 5 seconds, answering within 5.5 seconds (scenario 3)", async () => {
     const { searchingDocuments } = createSearchingDocuments({
-      saleApi: new InMemorySaleApi({ [KNOWN_VIN]: [saleApiDocument] }, 5_200),
+      saleApi: new InMemorySaleApi(firstSearchClock, { [KNOWN_VIN]: [saleApiDocument] }, 5_200),
     });
 
     const startedAt = Date.now();
@@ -336,7 +348,15 @@ describe("SearchingDocuments when a source system fails", () => {
   it.each([
     [
       "lists a document that cannot be read",
-      new InMemorySaleApi({ [KNOWN_VIN]: [{ ...saleApiDocument, link: "javascript:alert(1)" }] }),
+      new InMemorySaleApi(firstSearchClock, {
+        [KNOWN_VIN]: [{ ...saleApiDocument, link: "javascript:alert(1)" }],
+      }),
+    ],
+    [
+      "lists a document whose content cannot be read",
+      new InMemorySaleApi(firstSearchClock, {
+        [KNOWN_VIN]: [{ ...saleApiDocument, issuedAt: "yesterday" }],
+      }),
     ],
     [
       "answers with something that is not a list of documents",
@@ -444,8 +464,8 @@ describe("SearchingDocuments when a source system fails after it answered", () =
               title: "First service",
               fetchedAt: FIRST_SEARCH_TIME,
               url: "https://service.example/records/R-200",
-              fromCache: true,
             },
+            fromCache: true,
             content: serviceSystemApiRecord,
           },
         ],
@@ -455,7 +475,10 @@ describe("SearchingDocuments when a source system fails after it answered", () =
 
   it("returns the documents of its last answer when it answered twice with different documents (scenario 2)", async () => {
     const serviceSystemApiRecordsByVin = { [KNOWN_VIN]: [serviceSystemApiRecord] };
-    const serviceSystemApi = new InMemoryServiceSystemApi(serviceSystemApiRecordsByVin);
+    const serviceSystemApi = new InMemoryServiceSystemApi(
+      firstSearchClock,
+      serviceSystemApiRecordsByVin,
+    );
     const { searchingDocuments } = createSearchingDocuments({ serviceSystemApi });
     await searchingDocuments.searchDocuments(KNOWN_VIN);
     serviceSystemApiRecordsByVin[KNOWN_VIN] = [
@@ -483,9 +506,7 @@ describe("SearchingDocuments when a source system fails after it answered", () =
 
     expect(
       vehicleDocumentListDTO.type === "VehicleDocumentList" &&
-        vehicleDocumentListDTO.data.documents.map(
-          (vehicleDocumentDTO) => vehicleDocumentDTO.metadata,
-        ),
+        vehicleDocumentListDTO.data.documents,
     ).toEqual([
       expect.not.objectContaining({ fromCache: expect.anything() }),
       expect.not.objectContaining({ fromCache: expect.anything() }),
@@ -499,8 +520,8 @@ describe("SearchingDocuments when a source system fails after it answered", () =
   });
 
   it("returns the stored documents and names the other unavailable when both fail and only one has a cache (scenario 4)", async () => {
-    const saleApi = new InMemorySaleApi({ [KNOWN_VIN]: [saleApiDocument] });
-    const serviceSystemApi = new InMemoryServiceSystemApi({
+    const saleApi = new InMemorySaleApi(firstSearchClock, { [KNOWN_VIN]: [saleApiDocument] });
+    const serviceSystemApi = new InMemoryServiceSystemApi(firstSearchClock, {
       [KNOWN_VIN]: [serviceSystemApiRecord],
     });
     serviceSystemApi.answerError = failedSourceApiFault;
@@ -519,7 +540,8 @@ describe("SearchingDocuments when a source system fails after it answered", () =
         vin: KNOWN_VIN,
         documents: [
           expect.objectContaining({
-            metadata: expect.objectContaining({ source: "sales", id: "S-100", fromCache: true }),
+            metadata: expect.objectContaining({ source: "sales", id: "S-100" }),
+            fromCache: true,
           }),
         ],
         unavailableSources: {
@@ -560,7 +582,7 @@ describe("SearchingDocuments when a source system fails after it answered", () =
       new InMemoryClock(new Date(FIRST_SEARCH_TIME)),
     );
     sourceCacheRepository.answerError = new Error("connect ECONNREFUSED 127.0.0.1:6379");
-    const serviceSystemApi = new InMemoryServiceSystemApi();
+    const serviceSystemApi = new InMemoryServiceSystemApi(firstSearchClock);
     serviceSystemApi.answerError = failedSourceApiFault;
     const { searchingDocuments, reporter } = createSearchingDocuments({
       serviceSystemApi,
@@ -592,6 +614,7 @@ describe("SearchingDocuments when a source system answers too late", () => {
   it("still stores the late answer, and serves it when the source system then fails (DOCVIEWER-FR-013)", async () => {
     jest.useFakeTimers();
     const serviceSystemApi = new InMemoryServiceSystemApi(
+      firstSearchClock,
       { [KNOWN_VIN]: [serviceSystemApiRecord] },
       6_000,
     );
@@ -615,13 +638,24 @@ describe("SearchingDocuments when a source system answers too late", () => {
       failedSearchDTO.type === "VehicleDocumentList" && failedSearchDTO.data.documents,
     ).toContainEqual(
       expect.objectContaining({
-        metadata: expect.objectContaining({ source: "service", id: "R-200", fromCache: true }),
+        metadata: expect.objectContaining({ source: "service", id: "R-200" }),
+        fromCache: true,
       }),
     );
   });
 });
 
 describe("SearchingDocuments when the cache cannot be read", () => {
+  /** Metadata the cache could hold for the record, so only what a case breaks makes it unreadable. */
+  const cachedRecordMetadata = {
+    source: "service",
+    id: "R-200",
+    type: "service-report",
+    title: "First service",
+    fetchedAt: FIRST_SEARCH_TIME,
+    url: "https://service.example/records/R-200",
+  };
+
   it.each([
     ["is no JSON", "{not json", "FailedSourceCacheStoreFault"],
     [
@@ -631,12 +665,29 @@ describe("SearchingDocuments when the cache cannot be read", () => {
     ],
     [
       "holds a fetchedAt that is a number",
-      JSON.stringify([{ metadata: { fetchedAt: 1 }, content: serviceSystemApiRecord }]),
+      JSON.stringify([
+        { metadata: { ...cachedRecordMetadata, fetchedAt: 1 }, content: serviceSystemApiRecord },
+      ]),
       "MalformedSourceDocumentFault",
     ],
     [
       "holds a fetchedAt that is no time",
-      JSON.stringify([{ metadata: { fetchedAt: "soon" }, content: serviceSystemApiRecord }]),
+      JSON.stringify([
+        {
+          metadata: { ...cachedRecordMetadata, fetchedAt: "soon" },
+          content: serviceSystemApiRecord,
+        },
+      ]),
+      "MalformedSourceDocumentFault",
+    ],
+    [
+      "holds a record whose content cannot be read",
+      JSON.stringify([
+        {
+          metadata: cachedRecordMetadata,
+          content: { ...serviceSystemApiRecord, performedAt: "yesterday" },
+        },
+      ]),
       "MalformedSourceDocumentFault",
     ],
   ])(
@@ -645,7 +696,7 @@ describe("SearchingDocuments when the cache cannot be read", () => {
       const clock = new InMemoryClock(new Date(FIRST_SEARCH_TIME));
       const sourceCacheRepository = new InMemorySourceCacheRepository(clock);
       sourceCacheRepository.keepSourceCacheText("service", KNOWN_VIN, sourceCacheText);
-      const serviceSystemApi = new InMemoryServiceSystemApi();
+      const serviceSystemApi = new InMemoryServiceSystemApi(firstSearchClock);
       serviceSystemApi.answerError = new FailedSourceApiFault({
         message: "The Service System API answered 503.",
         fix: "…",
@@ -668,6 +719,43 @@ describe("SearchingDocuments when the cache cannot be read", () => {
       ).not.toContain("not json");
     },
   );
+
+  it("serves a cached record as its own source system's, whatever source the record names", async () => {
+    const clock = new InMemoryClock(new Date(FIRST_SEARCH_TIME));
+    const sourceCacheRepository = new InMemorySourceCacheRepository(clock);
+    sourceCacheRepository.keepSourceCacheText(
+      "service",
+      KNOWN_VIN,
+      JSON.stringify([
+        {
+          metadata: { ...cachedRecordMetadata, source: "sales" },
+          content: serviceSystemApiRecord,
+        },
+      ]),
+    );
+    const serviceSystemApi = new InMemoryServiceSystemApi(firstSearchClock);
+    serviceSystemApi.answerError = new FailedSourceApiFault({
+      message: "The Service System API answered 503.",
+      fix: "…",
+    });
+    const { searchingDocuments } = createSearchingDocuments({
+      serviceSystemApi,
+      clock,
+      sourceCacheRepository,
+    });
+
+    const vehicleDocumentListDTO = await searchingDocuments.searchDocuments(KNOWN_VIN);
+
+    expect(
+      vehicleDocumentListDTO.type === "VehicleDocumentList" &&
+        vehicleDocumentListDTO.data.documents,
+    ).toContainEqual(
+      expect.objectContaining({
+        metadata: expect.objectContaining({ source: "service", id: "R-200" }),
+        fromCache: true,
+      }),
+    );
+  });
 });
 
 describe("SearchingDocuments when a source system that answered then answers too late", () => {
@@ -675,7 +763,7 @@ describe("SearchingDocuments when a source system that answered then answers too
 
   it("serves its cache, not naming it unavailable (DOCVIEWER-FR-014)", async () => {
     jest.useFakeTimers();
-    const serviceSystemApi = new InMemoryServiceSystemApi({
+    const serviceSystemApi = new InMemoryServiceSystemApi(firstSearchClock, {
       [KNOWN_VIN]: [serviceSystemApiRecord],
     });
     const { searchingDocuments } = createSearchingDocuments({ serviceSystemApi });
@@ -683,6 +771,7 @@ describe("SearchingDocuments when a source system that answered then answers too
     await jest.advanceTimersByTimeAsync(0);
     await firstSearchPromise;
     const lateServiceSystemApi = new InMemoryServiceSystemApi(
+      firstSearchClock,
       { [KNOWN_VIN]: [serviceSystemApiRecord] },
       6_000,
     );
@@ -699,12 +788,247 @@ describe("SearchingDocuments when a source system that answered then answers too
       expect.objectContaining({
         documents: expect.arrayContaining([
           expect.objectContaining({
-            metadata: expect.objectContaining({ source: "service", id: "R-200", fromCache: true }),
+            metadata: expect.objectContaining({ source: "service", id: "R-200" }),
+            fromCache: true,
           }),
         ]),
       }),
     );
     expect(vehicleDocumentListDTO.data).not.toHaveProperty("unavailableSources");
     await jest.advanceTimersByTimeAsync(1_000);
+  });
+});
+
+describe("SearchingDocuments when searches of the same VIN come at the same time", () => {
+  afterEach(() => jest.useRealTimers());
+
+  it("sends no second request to a source system on its way, both searches getting its outcome (scenario 1)", async () => {
+    jest.useFakeTimers();
+    const { searchingDocuments, saleApi, serviceSystemApi } = createSearchingDocuments({
+      saleApi: new InMemorySaleApi(firstSearchClock, { [KNOWN_VIN]: [saleApiDocument] }, 1_000),
+      serviceSystemApi: new InMemoryServiceSystemApi(
+        firstSearchClock,
+        { [KNOWN_VIN]: [serviceSystemApiRecord] },
+        1_000,
+      ),
+    });
+
+    const firstSearchPromise = searchingDocuments.searchDocuments(KNOWN_VIN);
+    await jest.advanceTimersByTimeAsync(500);
+    const secondSearchPromise = searchingDocuments.searchDocuments(KNOWN_VIN);
+    await jest.advanceTimersByTimeAsync(500);
+    const [firstSearchDTO, secondSearchDTO] = await Promise.all([
+      firstSearchPromise,
+      secondSearchPromise,
+    ]);
+
+    expect(saleApi.requestedVins).toEqual([KNOWN_VIN]);
+    expect(serviceSystemApi.requestedVins).toEqual([KNOWN_VIN]);
+    expect(secondSearchDTO).toEqual(firstSearchDTO);
+    expect(
+      secondSearchDTO.type === "VehicleDocumentList" && secondSearchDTO.data.documents,
+    ).toHaveLength(2);
+  });
+
+  it("gives each search waiting on a request that failed the source system as failed (scenario 1)", async () => {
+    jest.useFakeTimers();
+    const saleApi = new InMemorySaleApi(
+      firstSearchClock,
+      { [KNOWN_VIN]: [saleApiDocument] },
+      1_000,
+    );
+    saleApi.answerError = new FailedSourceApiFault({
+      message: "The Sales API answered 503.",
+      fix: "…",
+    });
+    const { searchingDocuments } = createSearchingDocuments({ saleApi });
+
+    const firstSearchPromise = searchingDocuments.searchDocuments(KNOWN_VIN);
+    await jest.advanceTimersByTimeAsync(500);
+    const secondSearchPromise = searchingDocuments.searchDocuments(KNOWN_VIN);
+    await jest.advanceTimersByTimeAsync(500);
+    const [firstSearchDTO, secondSearchDTO] = await Promise.all([
+      firstSearchPromise,
+      secondSearchPromise,
+    ]);
+
+    expect(saleApi.requestedVins).toEqual([KNOWN_VIN]);
+    for (const searchDTO of [firstSearchDTO, secondSearchDTO]) {
+      expect(searchDTO.type === "VehicleDocumentList" && searchDTO.data.unavailableSources).toEqual(
+        {
+          sales: expect.objectContaining({ message: "The Sales System could not be fetched." }),
+        },
+      );
+    }
+  });
+
+  it("sends no new request for a search cancelled while its request was on its way, and stores that request's answer (scenario 2)", async () => {
+    jest.useFakeTimers();
+    const serviceSystemApi = new InMemoryServiceSystemApi(
+      firstSearchClock,
+      { [KNOWN_VIN]: [serviceSystemApiRecord] },
+      1_000,
+    );
+    const { searchingDocuments } = createSearchingDocuments({ serviceSystemApi });
+
+    // the cancelled search is left unread: its requests still run to their end
+    searchingDocuments.searchDocuments(KNOWN_VIN);
+    await jest.advanceTimersByTimeAsync(300);
+    const searchAgainPromise = searchingDocuments.searchDocuments(KNOWN_VIN);
+    await jest.advanceTimersByTimeAsync(700);
+    const searchAgainDTO = await searchAgainPromise;
+    serviceSystemApi.answerError = new FailedSourceApiFault({
+      message: "The Service System API answered 503.",
+      fix: "…",
+    });
+    const failedSearchPromise = searchingDocuments.searchDocuments(KNOWN_VIN);
+    await jest.advanceTimersByTimeAsync(1_000);
+    const failedSearchDTO = await failedSearchPromise;
+
+    expect(serviceSystemApi.requestedVins).toEqual([KNOWN_VIN, KNOWN_VIN]);
+    expect(
+      searchAgainDTO.type === "VehicleDocumentList" && searchAgainDTO.data.documents,
+    ).toContainEqual(
+      expect.objectContaining({
+        metadata: expect.objectContaining({ source: "service", id: "R-200" }),
+      }),
+    );
+    expect(
+      failedSearchDTO.type === "VehicleDocumentList" && failedSearchDTO.data.documents,
+    ).toContainEqual(
+      expect.objectContaining({
+        metadata: expect.objectContaining({ source: "service", id: "R-200" }),
+        fromCache: true,
+      }),
+    );
+  });
+
+  it("asks a source system for another VIN at once while a request for one VIN is on its way (scenario 3)", async () => {
+    jest.useFakeTimers();
+    const { searchingDocuments, saleApi } = createSearchingDocuments({
+      saleApi: new InMemorySaleApi(firstSearchClock, { [KNOWN_VIN]: [saleApiDocument] }, 1_000),
+    });
+
+    const firstSearchPromise = searchingDocuments.searchDocuments(KNOWN_VIN);
+    await jest.advanceTimersByTimeAsync(500);
+    const otherSearchPromise = searchingDocuments.searchDocuments("WVWZZZ1JZXW000009");
+    await jest.advanceTimersByTimeAsync(0);
+
+    expect(saleApi.requestedVins).toEqual([KNOWN_VIN, "WVWZZZ1JZXW000009"]);
+    await jest.advanceTimersByTimeAsync(1_000);
+    await Promise.all([firstSearchPromise, otherSearchPromise]);
+  });
+
+  it("counts the source system as failed for a search waiting on a request not answered within 5 seconds of when it was sent (scenario 4)", async () => {
+    jest.useFakeTimers();
+    const { searchingDocuments, clock } = createSearchingDocuments({
+      saleApi: new InMemorySaleApi(firstSearchClock, { [KNOWN_VIN]: [saleApiDocument] }, 6_000),
+    });
+
+    const firstSearchPromise = searchingDocuments.searchDocuments(KNOWN_VIN);
+    await jest.advanceTimersByTimeAsync(3_000);
+    clock.currentTime = new Date(Date.parse(FIRST_SEARCH_TIME) + 3_000);
+    let waitingSearchDTO:
+      | Awaited<ReturnType<typeof searchingDocuments.searchDocuments>>
+      | undefined;
+    searchingDocuments.searchDocuments(KNOWN_VIN).then((searchDTO) => {
+      waitingSearchDTO = searchDTO;
+    });
+    await jest.advanceTimersByTimeAsync(2_000);
+
+    expect(
+      waitingSearchDTO?.type === "VehicleDocumentList" && waitingSearchDTO.data.unavailableSources,
+    ).toEqual({
+      sales: expect.objectContaining({
+        message: "The Sales System did not answer within 5 seconds.",
+      }),
+    });
+    await jest.advanceTimersByTimeAsync(1_000);
+    await firstSearchPromise;
+  });
+
+  it("locks again, sending its own request, where the request it waited on ended before it listened", async () => {
+    const { searchingDocuments, sourceRequestLock, saleApi } = createSearchingDocuments();
+    await sourceRequestLock.lockSourceRequest(
+      `sales:${KNOWN_VIN}`,
+      new Date(Date.parse(FIRST_SEARCH_TIME) + 30_000),
+    );
+    sourceRequestLock.isEndedBeforeWait = true;
+
+    const vehicleDocumentListDTO = await searchingDocuments.searchDocuments(KNOWN_VIN);
+
+    expect(saleApi.requestedVins).toEqual([KNOWN_VIN]);
+    expect(
+      vehicleDocumentListDTO.type === "VehicleDocumentList" &&
+        vehicleDocumentListDTO.data.documents,
+    ).toHaveLength(2);
+  });
+
+  it("tells the searches waiting that the request failed where its answer could not be cached, so they serve none", async () => {
+    jest.useFakeTimers();
+    const { searchingDocuments, saleApi, sourceCacheRepository } = createSearchingDocuments({
+      saleApi: new InMemorySaleApi(firstSearchClock, { [KNOWN_VIN]: [saleApiDocument] }, 1_000),
+    });
+    sourceCacheRepository.answerError = new Error("Redis did not store the cache.");
+
+    const firstSearchPromise = searchingDocuments.searchDocuments(KNOWN_VIN);
+    await jest.advanceTimersByTimeAsync(500);
+    const waitingSearchPromise = searchingDocuments.searchDocuments(KNOWN_VIN);
+    await jest.advanceTimersByTimeAsync(500);
+    const [firstSearchDTO, waitingSearchDTO] = await Promise.all([
+      firstSearchPromise,
+      waitingSearchPromise,
+    ]);
+
+    expect(saleApi.requestedVins).toEqual([KNOWN_VIN]);
+    expect(
+      firstSearchDTO.type === "VehicleDocumentList" && firstSearchDTO.data.unavailableSources,
+    ).toBeUndefined();
+    expect(
+      waitingSearchDTO.type === "VehicleDocumentList" && waitingSearchDTO.data.unavailableSources,
+    ).toEqual({
+      sales: expect.objectContaining({ message: "The Sales System could not be fetched." }),
+    });
+  });
+
+  it("sends its own request, and reports it, when the lock is out of reach while it waits", async () => {
+    const { searchingDocuments, sourceRequestLock, saleApi, reporter } = createSearchingDocuments();
+    await sourceRequestLock.lockSourceRequest(
+      `sales:${KNOWN_VIN}`,
+      new Date(Date.parse(FIRST_SEARCH_TIME) + 30_000),
+    );
+    sourceRequestLock.waitError = new FailedSourceRequestLockFault({
+      message: "Redis did not tell how a request to a source system ended.",
+      fix: "…",
+    });
+
+    const vehicleDocumentListDTO = await searchingDocuments.searchDocuments(KNOWN_VIN);
+
+    expect(saleApi.requestedVins).toEqual([KNOWN_VIN]);
+    expect(
+      vehicleDocumentListDTO.type === "VehicleDocumentList" &&
+        vehicleDocumentListDTO.data.documents,
+    ).toHaveLength(2);
+    expect(reporter.problems).toEqual([sourceRequestLock.waitError]);
+  });
+
+  it("sends its own request, and reports it, when the requests on their way cannot be known", async () => {
+    const { searchingDocuments, sourceRequestLock, saleApi, reporter } = createSearchingDocuments();
+    sourceRequestLock.answerError = new FailedSourceRequestLockFault({
+      message: "Redis did not lock a request to a source system.",
+      fix: "…",
+    });
+
+    const vehicleDocumentListDTO = await searchingDocuments.searchDocuments(KNOWN_VIN);
+
+    expect(saleApi.requestedVins).toEqual([KNOWN_VIN]);
+    expect(
+      vehicleDocumentListDTO.type === "VehicleDocumentList" &&
+        vehicleDocumentListDTO.data.documents,
+    ).toHaveLength(2);
+    expect(reporter.problems).toEqual([
+      sourceRequestLock.answerError,
+      sourceRequestLock.answerError,
+    ]);
   });
 });

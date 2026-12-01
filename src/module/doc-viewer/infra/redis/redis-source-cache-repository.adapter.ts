@@ -9,7 +9,7 @@ const SOURCE_CACHE_STORE_FIX = "Check that Redis runs at the address REDIS_URL n
 /** The commands of a Redis client this repository sends, and whether it is connected, whatever modules the client was created with. */
 type RedisCacheClient = Pick<RedisClientType, "get" | "set" | "isReady">;
 
-/** Each source system's documents for a VIN as JSON under `cache:<source>:<vin>`, each `{ metadata, content }`, expiring at the time it is given (NOTE-004). */
+/** Each source system's documents for a VIN as JSON under `cache:<source>:<vin>`, each `{ metadata, fromCache, content }`, expiring at the time it is given (NOTE-004). */
 export class RedisSourceCacheRepository implements ForManagingVehicleDocumentCache {
   readonly #redisClient: RedisCacheClient;
 

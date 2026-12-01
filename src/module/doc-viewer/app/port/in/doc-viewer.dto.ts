@@ -18,7 +18,7 @@ const ServiceRecordContentFields = z.object({
   url: z.string(),
 });
 
-/** What every document carries: the source system holding it, its id, type and title there, when it was fetched from there, a link to open it there, and `fromCache` only where it comes from the cache, possibly out of date. */
+/** What every document carries: the source system holding it, its id, type and title there, when it was fetched from there, and a link to open it there. */
 const VehicleDocumentMetadataFields = z.object({
   source: z.enum(["sales", "service"]),
   id: z.string(),
@@ -26,12 +26,12 @@ const VehicleDocumentMetadataFields = z.object({
   title: z.string(),
   fetchedAt: z.string(),
   url: z.string(),
-  fromCache: z.literal(true).optional(),
 });
 
-/** One document of a vehicle: its metadata, and its content as that source system gives it. */
+/** One document of a vehicle: its metadata, `fromCache` only where it comes from the cache, possibly out of date, and its content as that source system gives it. */
 const VehicleDocumentFields = z.object({
   metadata: VehicleDocumentMetadataFields,
+  fromCache: z.literal(true).optional(),
   content: z.union([SaleDocumentContentFields, ServiceRecordContentFields]),
 });
 

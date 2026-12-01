@@ -11,6 +11,7 @@ import { InMemoryClock } from "../../../infra/in-memory/in-memory-clock.adapter"
 import { InMemorySaleApi } from "../../../infra/in-memory/in-memory-sale-api.adapter";
 import { InMemoryServiceSystemApi } from "../../../infra/in-memory/in-memory-service-system-api.adapter";
 import { InMemorySourceCacheRepository } from "../../../infra/in-memory/in-memory-source-cache-repository.adapter";
+import { InMemorySourceRequestLock } from "../../../infra/in-memory/in-memory-source-request-lock.adapter";
 import { createDocumentsRoutes } from "../../../presentation/http/documents.routes";
 
 let mockServers: ServerType[] = [];
@@ -37,9 +38,10 @@ async function createDocumentsApp({
   );
   const clock = new InMemoryClock(new Date("2026-11-30T10:00:00.000Z"));
   const searchingDocuments = new SearchingDocuments({
-    saleApi: new HttpSaleApi(saleApiUrl),
-    serviceSystemApi: new HttpServiceSystemApi(serviceSystemApiUrl),
+    saleApi: new HttpSaleApi(saleApiUrl, 30_000, clock),
+    serviceSystemApi: new HttpServiceSystemApi(serviceSystemApiUrl, 30_000, clock),
     sourceCacheRepository: new InMemorySourceCacheRepository(clock),
+    sourceRequestLock: new InMemorySourceRequestLock(clock),
     clock,
     reporter: new InMemoryReporter(),
   });
@@ -169,7 +171,9 @@ describe("GET /vehicles/{vin}/documents over mocked source systems set to fail",
 
 describe("GET /vehicles/{vin}/documents when the client cancels its search", () => {
   it("still caches the answer of the cancelled search, and serves it once the source system fails (DOCVIEWER-FR-013)", async () => {
+    const clock = new InMemoryClock(new Date("2026-11-30T10:00:00.000Z"));
     const serviceSystemApi = new InMemoryServiceSystemApi(
+      clock,
       {
         "1HGCM82633A004352": [
           {
@@ -183,13 +187,13 @@ describe("GET /vehicles/{vin}/documents when the client cancels its search", () 
       },
       300,
     );
-    const clock = new InMemoryClock(new Date("2026-11-30T10:00:00.000Z"));
     const documentsUrl = await serveOnFreePort(
       createDocumentsRoutes(
         new SearchingDocuments({
-          saleApi: new InMemorySaleApi(),
+          saleApi: new InMemorySaleApi(clock),
           serviceSystemApi,
           sourceCacheRepository: new InMemorySourceCacheRepository(clock),
+          sourceRequestLock: new InMemorySourceRequestLock(clock),
           clock,
           reporter: new InMemoryReporter(),
         }),
@@ -212,7 +216,8 @@ describe("GET /vehicles/{vin}/documents when the client cancels its search", () 
     expect(response.status).toBe(200);
     expect((await response.json()).documents).toEqual([
       expect.objectContaining({
-        metadata: expect.objectContaining({ source: "service", id: "R-200", fromCache: true }),
+        metadata: expect.objectContaining({ source: "service", id: "R-200" }),
+        fromCache: true,
       }),
     ]);
   });
