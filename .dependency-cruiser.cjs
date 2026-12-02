@@ -10,12 +10,9 @@ module.exports = {
     {
       name: "hexagon-is-sealed",
       comment:
-        "app/ and domain/ import nothing outside src/module: no node:*, no adapter, no SDK; a library only through the kernel's domain/libs/.",
+        "app/ and domain/ import nothing outside src/module: no node:*, no adapter, no SDK; a library only through the kernel's lib/.",
       severity: "error",
-      from: {
-        path: "^src/module/[^/]+/(app|domain)/",
-        pathNot: "^src/module/shared/domain/libs/",
-      },
+      from: { path: "^src/module/[^/]+/(app|domain)/" },
       to: { pathNot: "^src/module/" },
     },
     {
@@ -26,12 +23,9 @@ module.exports = {
     },
     {
       name: "a-library-is-reached-through-a-lib",
-      comment: "A library is imported only by a domain/libs/ wrapper of the kernel.",
+      comment: "A library is imported only by a lib/ wrapper of the kernel.",
       severity: "error",
-      from: {
-        path: "^src/module/[^/]+/(app|domain)/",
-        pathNot: "^src/module/shared/domain/libs/",
-      },
+      from: { path: "^src/module/[^/]+/(app|domain)/" },
       to: { dependencyTypes: ["npm", "npm-dev", "npm-optional", "npm-peer", "core"] },
     },
     {
@@ -39,15 +33,18 @@ module.exports = {
       severity: "error",
       from: {
         path: "^src/module/",
-        pathNot: "^src/module/shared/domain/libs/validator\\.lib\\.ts$",
+        pathNot: "^src/module/shared/lib/validator\\.lib\\.ts$",
       },
       to: { path: "node_modules/zod/" },
     },
     {
       name: "domain-imports-domain-only",
       severity: "error",
-      from: { path: "^src/module/[^/]+/domain/", pathNot: "^src/module/shared/domain/libs/" },
-      to: { path: "^src/module/", pathNot: "^src/module/[^/]+/domain/" },
+      from: { path: "^src/module/[^/]+/domain/" },
+      to: {
+        path: "^src/module/",
+        pathNot: ["^src/module/[^/]+/domain/", "^src/module/shared/lib/"],
+      },
     },
     {
       name: "domain-and-services-never-reach-driver-ports",
@@ -66,7 +63,7 @@ module.exports = {
         pathNot: [
           "^src/module/[^/]+/app/port/in/[^/]+\\.dto\\.ts$",
           "^src/module/shared/app/port/in/(index|dto\\.schema)\\.ts$",
-          "^src/module/shared/domain/libs/validator\\.lib\\.ts$",
+          "^src/module/shared/lib/validator\\.lib\\.ts$",
         ],
       },
     },

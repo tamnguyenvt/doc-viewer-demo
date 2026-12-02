@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import sampleDocuments from "./sample-documents.json";
+import sampleDocuments from "./sample-documents.json" with { type: "json" };
 
 const saleDocumentsByVin: Record<string, unknown[]> = sampleDocuments;
 

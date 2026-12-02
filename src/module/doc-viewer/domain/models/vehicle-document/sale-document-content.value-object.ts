@@ -1,4 +1,4 @@
-import { z } from "../../../../shared/domain/libs/validator.lib";
+import { z } from "../../../../shared/lib/validator.lib";
 import { MalformedSourceDocumentFault } from "../doc-viewer.fault";
 
 /** A document's content as the Sales System gives it. */

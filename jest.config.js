@@ -1,7 +1,8 @@
 /** @type {import("jest").Config} */
-module.exports = {
+export default {
   testEnvironment: "node",
   roots: ["<rootDir>/src"],
   testMatch: ["**/tests/**/*.test.ts"],
-  transform: { "^.+\\.ts$": "ts-jest" },
+  extensionsToTreatAsEsm: [".ts"],
+  transform: { "^.+\\.ts$": ["ts-jest", { useESM: true }] },
 };

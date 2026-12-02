@@ -1,4 +1,4 @@
-import { z } from "../../../../shared/domain/libs/validator.lib";
+import { z } from "../../../../shared/lib/validator.lib";
 import { MalformedSourceDocumentFault } from "../doc-viewer.fault";
 
 /** A record's content as the Service System gives it. */

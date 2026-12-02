@@ -6,7 +6,7 @@ Unified Document Viewer — Keyloop challenge, Scenario D.
 
 ```
 src/module/
-  shared/                  kernel: domain/libs (zod…), faults, DTO base, logging, metrics, tracing
+  shared/                  kernel: lib/ (zod, circuit breaker…), faults, DTO base, logging, metrics, tracing
   doc-viewer/              Doc Viewer Service
     app/                   use cases, app/port/in, app/port/out
     domain/                models, services
@@ -31,7 +31,7 @@ would the real systems.
 
 | Layer | Holds |
 |---|---|
-| `domain` | models, value objects and the rules — no I/O, no library but through `shared/domain/libs` |
+| `domain` | models, value objects and the rules — no I/O, no library but through `shared/lib` |
 | `app` | the use cases and their ports |
 | `infra` | the adapters behind the driven ports |
 | `presentation` | the Hono routes, parsing input and calling a driver port |
@@ -56,7 +56,7 @@ flowchart LR
   client -- "search by VIN" --> api
   api -- "documents of a VIN,<br/>both in parallel" --> sales
   api -- "documents of a VIN,<br/>both in parallel" --> service
-  api -- "stored copies, in-flight locks,<br/>breaker state (pub/sub)" --> redis
+  api -- "stored copies, in-flight locks<br/>(pub/sub)" --> redis
   api -.-> elastic
 
   classDef container fill:#1168bd,stroke:#0b4884,color:#fff
@@ -74,7 +74,7 @@ flowchart LR
 
 1. Doc Viewer Service receives VIN.
 2. For each source, in parallel:
-  - check circuit breaker open (cb status stored in instance memory, continuoysly synced with cb status in redis)
+  - check circuit breaker open (cb status stored in instance memory, its own alone)
   - cb is open, try to serve cache copy (if exists)
   - set fetching flag (redis) to avoid same sources requeested to server at the same time
   - subscribe (redis) for results
@@ -87,7 +87,7 @@ flowchart LR
 Notes: [NOTE-001](architecture-notes.md#note-001-a-cancelled-search-still-finishes-its-source-requests),
 [NOTE-009](architecture-notes.md#note-009-a-request-on-its-way-is-shared-through-redis-by-every-instance),
 [NOTE-002](architecture-notes.md#note-002-breaker-states),
-[NOTE-003](architecture-notes.md#note-003-breaker-state-is-synced-by-pubsub-failures-are-counted-per-instance).
+[NOTE-003](architecture-notes.md#note-003-each-instance-keeps-its-own-breaker-shared-with-none).
 
 ## 3. Core Components
 
@@ -120,7 +120,7 @@ None. Stubbed by the OpenAPI contract and cURL examples.
 
 | Store | Type | Purpose |
 |---|---|---|
-| Redis | in-memory key-value, pub/sub | Stored copies (10 min), in-flight locks and outcomes, breaker state |
+| Redis | in-memory key-value, pub/sub | Stored copies (10 min), in-flight locks and outcomes |
 
 Redis keeps nothing across a restart that matters: a lost copy only means one
 fewer fallback for at most 10 minutes. Its keys are in the notes:

@@ -22,25 +22,61 @@ fresh, without serving a copy that may be out of date while the source is up.
 
 ### NOTE-002: Breaker states
 
-- **Closed**: the source is called. 5 failures in a row → **open**.
-- **Open**: the source is not called for 30 s.
-- **Half-open**: after 30 s, one trial call (`SET trial:<source> NX`), so
-  only one instance makes it. Answered → closed; failed → open 30 s more.
+From [DOCVIEWER Story 7](spec-doc-viewer.md#docviewer-story-7---rest-a-source-system-that-keeps-failing-priority-p2). Each instance keeps a circuit breaker of its own for each source,
+`CircuitBreaker` of the kernel's `shared/lib/circuit-breaker.lib.ts`, which wraps
+cockatiel's (`circuitBreaker(handleAll, { halfOpenAfter, breaker: new
+ConsecutiveBreaker(n) })`, `cockatiel` 3.2, whose half-open already holds
+other calls on the trial as 4.x's `halfOpenSampling` would). It is made by the lib's
+`CircuitBreakerFactory` the first time a source's key is asked for
+(`findOrCreateCircuitBreaker`), with `SourceBreakerPolicy`'s numbers. A search only calls
+`sourceCircuitBreaker.execute(...)` around the request it sends, after it holds
+the request's own lock (NOTE-009), and reads the breaker nowhere else:
 
-### NOTE-003: Breaker state is synced by pub/sub, failures are counted per instance
+- **Closed**: the source is called. 5 requests in a row fail → **open**.
+- **Open**: the source is not called for 30 s; `execute` raises at once, and
+  the search is served its cache, or told the source could not be fetched.
+- **Half-open**: after 30 s, the first call is the one trial of the instance,
+  until it ends; every other call is held until then, as cockatiel holds it —
+  sent if the trial answered, refused if it failed — a search waiting no longer
+  than its 5 s. A call held on the trial is sent once it answers, however long
+  that took, so it may outlive its lock (NOTE-009) and another search of its VIN
+  send one more request — the user's call, for the simpler logic. Answered → closed; failed → open 30 s more, for this instance
+  alone (NOTE-003). A search waiting on its VIN's request
+  calls nothing, so the trial is left to a search that sends one.
 
-Each Doc Viewer Service instance holds the breaker state of each source in memory and
-subscribes to the Redis channel `breaker`; a search reads only that memory.
-Failures in a row are counted in memory too; the instance that reaches 5 opens
-the breaker in Redis and publishes it, and every instance stops calling the
-source. Redis is called only when a breaker changes, for the one trial call,
-and on start or reconnect to read the state pub/sub may have missed.
+A request counts by how it ends, not by the 5 s a search waits for it: it
+fails when its source fails, answers with what cannot be read, or is dropped at
+its API's own timeout (`SALES_TIMEOUT_MS`, `SERVICE_TIMEOUT_MS`). Only the
+search that sent a request counts it, never one that waited on it (NOTE-009).
+An answer while closed counts the failures from none; only the trial's answer
+closes an open breaker, as cockatiel does. A request on its way is never held
+by the breaker: it ends as it would, its answer cached, and counts as it ends;
+failing, it opens the breaker again — half-open too — once the failures in a
+row reach 5. The breaker opening is
+reported once, `OpenSourceBreakerFault`, through the factory's
+`onCircuitBreakerOpened`; each search it is not asked for meanwhile reports
+the lib's `CircuitBreakerFault` (a `LibFault`, naming the breaker's key) as
+any failure of a source — the user's call.
 
-**Why**: asking Redis on every search would add a round trip to each call to a
-source. The cost: with several instances, a source fails more than 5 times
-before it is rested, since each instance counts its own failures.
+**Why**: the user's calls — a late answer is still an answer, stored as any
+other (NOTE-008); a trial per instance, as each instance keeps its own breaker
+(NOTE-003); the breaker a lib, cockatiel's, so the search only executes
+through it. The cost: with several instances, a source still failing is called
+once by each of them when its 30 s are over.
 
-## 3. Core Components
+### NOTE-003: Each instance keeps its own breaker, shared with none
+
+From [DOCVIEWER Story 7](spec-doc-viewer.md#docviewer-story-7---rest-a-source-system-that-keeps-failing-priority-p2). Each instance of the Doc Viewer Service keeps a breaker of its own
+for each source system, in memory, and shares it with no other: it counts its
+own failures, opens on its own 5th, tries its own trial and closes on its own
+answer. A search reads only its instance's breaker; Redis holds no breaker.
+
+**Why**: the user's call — as most services do, and as cockatiel does; a shared
+state, kept through Redis pub/sub, was built and dropped: its resyncs, stale
+messages and missed closes cost more than it saved for two source systems
+served from a cache. The cost: with N instances, a source failing is asked up
+to 5 × N times before every instance rests it, and N times each 30 s while it
+still fails.
 
 ### NOTE-011: Each source API's adapter hands its documents over in one shape
 
@@ -66,14 +102,10 @@ checked by one schema, whatever each API calls it.
 |---|---|---|
 | `cache:<source>:<vin>` | the last answer of the source for the VIN, as the JSON of its documents, each `{ metadata, fromCache, content }` with its `fetchedAt`, read back as the adapters hand a document over | 10 min |
 | `inflight:<source>:<vin>` | the lock of the request on its way, as the JSON `{ requestId, lockedAt }` | 10 s, renewed by its sender every 5 s up to `lockedAt` plus its source API's own timeout, until it is unlocked |
-| `breaker:<source>` | the breaker open, and when it opened | 30 s |
-| `trial:<source>` | the lock of the half-open trial call | 5.5 s |
-| channel `breaker` | breaker changes, to every instance | — |
 | channel `inflight:<source>:<vin>` | how a request ended, `{ requestId, isAnswered }`, to its waiters | — |
 
 A waiting search reads the lock after it subscribes, since pub/sub keeps no
-message for a subscriber that came late. When `breaker:<source>` expires, the
-breaker is half-open.
+message for a subscriber that came late.
 
 ### NOTE-008: A cache is written without waiting, and read only when its source fails
 
@@ -122,7 +154,9 @@ listens after it finds no lock and one before it hears it; a failure, or a cache
 fails, publishes `isAnswered: false`. A waiter's `waitForSourceRequest`
 subscribes on a connection of its own (`redisClient.duplicate()`), then reads the
 lock: no longer its request's, the request ended before it listened, `missed`,
-and the search locks the key again, as no request is on its way now; else it
+and the search locks the key again, as no request is on its way now, until 5 s
+after the search began, past which it counts the source as late and locks no
+more (from [DOCVIEWER Story 7](spec-doc-viewer.md#docviewer-story-7---rest-a-source-system-that-keeps-failing-priority-p2), the user's call); else it
 waits until `lockedAt` plus 5 s: the deadline counts from when the request was
 sent, not from when the waiter came ([DOCVIEWER-FR-009](spec-doc-viewer.md#docviewer-fr-009)). `answered`, the waiter reads
 the cache, its documents not marked `fromCache`, as the source has just answered

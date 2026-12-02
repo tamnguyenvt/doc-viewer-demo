@@ -18,3 +18,6 @@ export class UnavailableSourceFault extends ApplicationFault {}
 
 /** Neither source system yields anything for a search. */
 export class UnavailableSourcesFault extends ApplicationFault {}
+
+/** A source system's breaker is open: it is not asked for a while, its last requests failed in a row (DOCVIEWER-FR-026). */
+export class OpenSourceBreakerFault extends ApplicationFault {}

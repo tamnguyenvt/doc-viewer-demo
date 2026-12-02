@@ -1,13 +1,16 @@
+import { type CircuitBreaker, CircuitBreakerFactory } from "../../shared/lib/circuit-breaker.lib";
 import { ApplicationService, type FaultDTOs, type ForReportingProgress } from "../../shared/module";
 import { CachingSourcePolicy } from "../domain/models/caching-source/caching-source-policy.value-object";
 import {
   FailedSharedSourceRequestFault,
   LateSourceAnswerFault,
   MalformedSourceDocumentFault,
+  OpenSourceBreakerFault,
   UnavailableSourceFault,
   UnavailableSourcesFault,
 } from "../domain/models/doc-viewer.fault";
 import { FetchingSourcePolicy } from "../domain/models/fetching-source/fetching-source-policy.value-object";
+import { SourceBreakerPolicy } from "../domain/models/source-breaker/source-breaker-policy.value-object";
 import { SourceSystem } from "../domain/models/vehicle-document/source-system.value-object";
 import { VehicleDocumentFactory } from "../domain/models/vehicle-document/vehicle-document.factory";
 import { VehicleDocumentList } from "../domain/models/vehicle-document/vehicle-document-list";
@@ -26,12 +29,13 @@ import {
 import type { ForManagingVehicleDocumentCache } from "./port/out/managing-vehicle-document-cache.port";
 import type { ForReadingClock } from "./port/out/reading-clock.port";
 
-/** A source system a search asks: how it is asked, how long its API is given to answer a request, how its answers are cached, and the adapter's fetch of a VIN's documents, each as every source system's document is handed over. */
+/** A source system a search asks: how it is asked, how long its API is given to answer a request, how its answers are cached, this instance's circuit breaker of it, and the adapter's fetch of a VIN's documents, each as every source system's document is handed over. */
 type SourceFetcher = {
   sourceSystem: SourceSystem;
   fetchPolicy: FetchingSourcePolicy;
   requestTimeoutMs: number;
   cachePolicy: CachingSourcePolicy;
+  sourceCircuitBreaker: CircuitBreaker;
   fetch: (vin: string) => Promise<RawSourceDocument[]>;
 };
 
@@ -41,6 +45,8 @@ export class SearchingDocuments extends ApplicationService implements SearchingD
   readonly #sourceCacheRepository: ForManagingVehicleDocumentCache;
   readonly #sourceRequestLock: ForLockingSourceRequest;
   readonly #clock: ForReadingClock;
+  /** This instance's circuit breaker of each source system, made the first time it is asked for, its state and trial its own alone. */
+  readonly #sourceCircuitBreakerFactory: CircuitBreakerFactory;
 
   constructor({
     saleApi,
@@ -63,6 +69,24 @@ export class SearchingDocuments extends ApplicationService implements SearchingD
     this.#sourceCacheRepository = sourceCacheRepository;
     this.#sourceRequestLock = sourceRequestLock;
     this.#clock = clock;
+    // each source's breaker is this instance's alone, reported once as it opens
+    this.#sourceCircuitBreakerFactory = new CircuitBreakerFactory(new SourceBreakerPolicy(), {
+      onCircuitBreakerOpened: (sourceKey) => {
+        // the source system whose breaker opened, among those a search asks
+        const openedSourceSystem = this.#prepareSources().find(
+          ({ sourceSystem }) => sourceSystem.name === sourceKey,
+        )?.sourceSystem;
+        if (openedSourceSystem === undefined) {
+          return;
+        }
+        this.reportProblem(
+          new OpenSourceBreakerFault({
+            message: `The ${openedSourceSystem.title} is not asked for a while: its last requests failed.`,
+            fix: `Check why the ${openedSourceSystem.title} keeps failing.`,
+          }),
+        );
+      },
+    });
   }
 
   /** The source systems a search asks, each with its fetch policy and its adapter's fetch; a source system added here is asked by every search. */
@@ -73,6 +97,9 @@ export class SearchingDocuments extends ApplicationService implements SearchingD
         fetchPolicy: new FetchingSourcePolicy(),
         requestTimeoutMs: this.#saleApi.requestTimeoutMs,
         cachePolicy: new CachingSourcePolicy(),
+        sourceCircuitBreaker: this.#sourceCircuitBreakerFactory.findOrCreateCircuitBreaker(
+          SourceSystem.SALES.name,
+        ),
         fetch: this.#saleApi.fetchVehicleDocuments.bind(this.#saleApi),
       },
       {
@@ -80,6 +107,9 @@ export class SearchingDocuments extends ApplicationService implements SearchingD
         fetchPolicy: new FetchingSourcePolicy(),
         requestTimeoutMs: this.#serviceSystemApi.requestTimeoutMs,
         cachePolicy: new CachingSourcePolicy(),
+        sourceCircuitBreaker: this.#sourceCircuitBreakerFactory.findOrCreateCircuitBreaker(
+          SourceSystem.SERVICE.name,
+        ),
         fetch: this.#serviceSystemApi.fetchVehicleRecords.bind(this.#serviceSystemApi),
       },
     ];
@@ -126,12 +156,16 @@ export class SearchingDocuments extends ApplicationService implements SearchingD
     });
   }
 
-  /** The source system's documents for the VIN: of the request to it on its way, read from the cache once it is answered, where another search sent one (DOCVIEWER-FR-025), else fetched now; the searches waiting on it are told once its cache is written, and the search does not wait for that write, even when the answer comes too late for it (NOTE-008). */
+  /** The source system's documents for the VIN: none while its breaker is open after failing again and again (DOCVIEWER-FR-026); of the request to it on its way, read from the cache once it is answered, where another search sent one (DOCVIEWER-FR-025), else fetched now; the searches waiting on it are told once its cache is written, and the search does not wait for that write, even when the answer comes too late for it (NOTE-008). */
   async #fetchSourceDocuments(
     vin: Vin,
     sourceFetcher: SourceFetcher,
   ): Promise<VehicleDocumentList["documents"]> {
-    const { sourceSystem, fetchPolicy, cachePolicy, fetch } = sourceFetcher;
+    const { sourceSystem, fetchPolicy, cachePolicy, fetch, sourceCircuitBreaker } = sourceFetcher;
+    // a search locks again only until the time it waits for the source system is over (DOCVIEWER-FR-009)
+    const searchDeadlineAt = new Date(
+      this.#clock.readCurrentTime().getTime() + fetchPolicy.answerDeadlineMs,
+    );
     let heldSourceRequestLock = await this.#lockSourceRequest(vin, sourceFetcher);
     while (heldSourceRequestLock?.holder === SourceRequestLockHolder.others) {
       let sourceRequestEnding: SourceRequestEnding | undefined;
@@ -172,17 +206,30 @@ export class SearchingDocuments extends ApplicationService implements SearchingD
         }
         return answeredVehicleDocuments;
       }
-      // it ended before this search listened: no request is on its way now, so it is locked again
+      // it ended before this search listened: no request is on its way now, so it is locked again,
+      // unless the search has waited all its time, so the loop ends
+      if (this.#clock.readCurrentTime() >= searchDeadlineAt) {
+        throw new LateSourceAnswerFault({
+          message: `The ${sourceSystem.title} did not answer within ${fetchPolicy.answerDeadlineMs / 1_000} seconds: each request another search sent ended before this search heard it.`,
+          fix: `Check why the ${sourceSystem.title} is slow to answer.`,
+        });
+      }
       heldSourceRequestLock = await this.#lockSourceRequest(vin, sourceFetcher);
     }
     let vehicleDocuments: VehicleDocumentList["documents"];
     let fetchedAt: Date;
     try {
-      const rawSourceDocuments = await fetch(vin.value);
-      fetchedAt = this.#clock.readCurrentTime();
-      vehicleDocuments = rawSourceDocuments.map((rawSourceDocument) =>
-        VehicleDocumentFactory.create(rawSourceDocument, sourceSystem, false),
-      );
+      // the breaker lets the request through, closed or as its one trial, and counts how it ends,
+      // past the time the search waits for it, up to its API's timeout
+      ({ vehicleDocuments, fetchedAt } = await sourceCircuitBreaker.execute(async () => {
+        const rawSourceDocuments = await fetch(vin.value);
+        return {
+          fetchedAt: this.#clock.readCurrentTime(),
+          vehicleDocuments: rawSourceDocuments.map((rawSourceDocument) =>
+            VehicleDocumentFactory.create(rawSourceDocument, sourceSystem, false),
+          ),
+        };
+      }));
     } catch (sourceError) {
       this.#unlockSourceRequest(heldSourceRequestLock, false);
       throw sourceError;

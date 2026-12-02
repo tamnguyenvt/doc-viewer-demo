@@ -1,3 +1,4 @@
+import { jest } from "@jest/globals";
 import { InMemoryReporter } from "../../../shared/infra";
 import {
   FailedSourceRequestLockFault,

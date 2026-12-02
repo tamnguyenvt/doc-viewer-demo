@@ -3,14 +3,14 @@
   "version": "0.1.0",
   "private": true,
   "engines": {
-    "node": ">=20.12"
+    "node": ">=22"
   },
-  "type": "commonjs",
+  "type": "module",
   "scripts": {
     "start:doc-viewer": "tsx src/module/doc-viewer/main.ts",
     "start:mock-sales": "tsx src/module/mock-sales/main.ts",
     "start:mock-service-system": "tsx src/module/mock-service-system/main.ts",
-    "test": "jest",
+    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js",
     "lint": "biome check .",
     "typecheck": "tsc --noEmit",
     "lint:deps": "depcruise src"
@@ -18,13 +18,15 @@
   "dependencies": {
     "@hono/node-server": "^2.1.11",
     "@hono/zod-openapi": "^1.6.3",
-    "@redis/client": "6.4.0",
+    "@redis/client": "^6.4.0",
+    "cockatiel": "^3.2.1",
     "hono": "^4.13.23",
     "tsx": "^4.23.15",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.9",
+    "@jest/globals": "^30.5.2",
     "@types/jest": "^30.0.0",
     "@types/node": "^26.6.11",
     "dependency-cruiser": "^18.9.0",

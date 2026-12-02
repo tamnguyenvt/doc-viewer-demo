@@ -1,4 +1,4 @@
-import { z } from "../../../../shared/domain/libs/validator.lib";
+import { z } from "../../../../shared/lib/validator.lib";
 import { MalformedSourceDocumentFault } from "../doc-viewer.fault";
 import { SaleDocumentContent } from "./sale-document-content.value-object";
 import { ServiceRecordContent } from "./service-record-content.value-object";

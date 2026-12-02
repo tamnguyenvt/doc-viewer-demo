@@ -1,4 +1,4 @@
-import { z } from "../../../domain/libs/validator.lib";
+import { z } from "../../../lib/validator.lib";
 
 /** The one way a DTO is made: the schema of `{ type, data }`, `type` the model's name, made by its `of`. */
 export function dto<Type extends string, Data extends z.ZodType>(dtoType: Type, dataSchema: Data) {

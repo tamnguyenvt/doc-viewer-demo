@@ -2,7 +2,7 @@
 
 **Created**: 2026-11-28
 
-**Updated**: 2026-11-30
+**Updated**: 2026-12-01
 
 **Input**: Exercise D in Keyloop Coding Challange.pdf
 
@@ -27,7 +27,7 @@ what it can when one of the systems is down.
 - Q: What does an error tell the client? → A: Its reason and, where a source is in question, the source's name; never anything of the system's insides ([DOCVIEWER-FR-022](#docviewer-fr-022)).
 - Q: Are the key entities written now? → A: No: they are to be filled in later (Key Entities).
 - Q: How long is a stored copy served? → A: 10 minutes after it was fetched; an older copy counts as no copy, so a document deleted in a source system is not served for long while that system is down ([DOCVIEWER-FR-013](#docviewer-fr-013), [DOCVIEWER-FR-024](#docviewer-fr-024)).
-- Q: Is a source system that keeps failing still asked on every search? → A: No: after 5 failed requests in a row it is not asked for 30 seconds, and its stored copy is served or it is unavailable at once; then it is asked once, and an answer makes it asked as usual again, a failure rests it 30 seconds more; so it has time to recover while the stored copy lasts ([DOCVIEWER-FR-026](#docviewer-fr-026), [DOCVIEWER-SC-007](#docviewer-sc-007)).
+- Q: Is a source system that keeps failing still asked on every search? → A: No: after 5 failed requests in a row from an instance of the service, that instance does not ask it for 30 seconds, and its stored copy is served or it is unavailable at once; then it is asked once by each instance of the service, and an answer makes it asked as usual again, a failure rests it 30 seconds more; so it has time to recover while the stored copy lasts ([DOCVIEWER-FR-026](#docviewer-fr-026), [DOCVIEWER-SC-007](#docviewer-sc-007)).
 - Q: Does the user wait for the answer of a search? → A: Yes: a search answers while the user waits, never later, within the times its success criteria set ([DOCVIEWER-SC-001](#docviewer-sc-001), [DOCVIEWER-SC-002](#docviewer-sc-002)).
 - Q: What happens when the user cancels a search and searches again? → A: The requests already sent still run to their end and refresh the stored copy; the new search waits for a request to a source system still on its way instead of asking it again ([DOCVIEWER-FR-013](#docviewer-fr-013), [DOCVIEWER-FR-025](#docviewer-fr-025)).
 - Q: Does an answer state every source system's outcome? → A: No: it names only the source systems unavailable for it, each with the reason; one it does not name answered, or was served from its stored copy ([DOCVIEWER-FR-010](#docviewer-fr-010)).
@@ -150,7 +150,7 @@ receives one request, and every search not cancelled gets its answer.
 
 ### DOCVIEWER Story 7 - Rest a source system that keeps failing (Priority: P2)
 
-**Status**: Todo
+**Status**: Done
 
 When a source system fails again and again, the Document Viewer stops asking
 it for a while, so it is not flooded while it recovers; searches meanwhile get
@@ -168,9 +168,9 @@ next search reaches it once, and later searches reach it as usual.
 
 **Acceptance Scenarios**:
 
-1. **Given** a source system's last 5 requests failed, **When** a search comes within 30 seconds of the last failure, **Then** that source system is not asked and its stored copy is returned, marked as possibly out of date ([DOCVIEWER-FR-014](#docviewer-fr-014), [DOCVIEWER-FR-026](#docviewer-fr-026)).
+1. **Given** an instance of the service's last 5 requests to a source system failed, **When** a search comes to that instance within 30 seconds of the last failure, **Then** that source system is not asked and its stored copy is returned, marked as possibly out of date ([DOCVIEWER-FR-014](#docviewer-fr-014), [DOCVIEWER-FR-026](#docviewer-fr-026)).
 2. **Given** a source system is not being asked and has no stored copy for the VIN, or one older than 10 minutes, **When** the VIN is searched, **Then** that source system is unavailable and the search does not wait for it ([DOCVIEWER-FR-024](#docviewer-fr-024), [DOCVIEWER-FR-026](#docviewer-fr-026), [DOCVIEWER-SC-007](#docviewer-sc-007)).
-3. **Given** a source system has not been asked for 30 seconds, **When** searches come, **Then** it is asked once; if it answers, it is asked as usual again; if it fails, it is not asked for 30 seconds more ([DOCVIEWER-FR-026](#docviewer-fr-026)).
+3. **Given** a source system has not been asked for 30 seconds, **When** searches come, **Then** it is asked once by each instance of the service; if it answers, it is asked as usual again; if it fails, it is not asked for 30 seconds more ([DOCVIEWER-FR-026](#docviewer-fr-026)).
 4. **Given** a source system failed fewer than 5 requests in a row and then answered, **When** it fails again, **Then** it is still asked on the next search ([DOCVIEWER-FR-026](#docviewer-fr-026)).
 
 ---
@@ -235,7 +235,7 @@ and one served from the stored copy, and each answers as the contract says.
 - One source system fails, its copy fetched more than 10 minutes ago — no copy; the failed one unavailable ([DOCVIEWER-FR-024](#docviewer-fr-024)).
 - A search of a VIN while a request to a source system for it is on its way — waits for that request, no second request ([DOCVIEWER-FR-025](#docviewer-fr-025)).
 - A search cancelled by the client — its requests already sent still run, and their answers are stored ([DOCVIEWER-FR-013](#docviewer-fr-013)).
-- A source system's last 5 requests failed — not asked for 30 seconds; its copy or unavailable, at once ([DOCVIEWER-FR-026](#docviewer-fr-026)).
+- An instance's last 5 requests to a source system failed — that instance does not ask it for 30 seconds; its copy or unavailable, at once ([DOCVIEWER-FR-026](#docviewer-fr-026)).
 - Both fail, nothing stored — the search fails, naming both ([DOCVIEWER-FR-012](#docviewer-fr-012)).
 - The same document id in both source systems — two documents, one per system, never merged ([DOCVIEWER-FR-004](#docviewer-fr-004)).
 
@@ -269,7 +269,7 @@ and one served from the stored copy, and each answers as the contract says.
 - <a id="docviewer-fr-014"></a>**DOCVIEWER-FR-014**: When a source system fails and a copy of its documents is stored for the VIN, the system MUST answer with that copy, each of its documents marked as from the stored copy, possibly out of date, with the time it was fetched; documents from a source system that answered MUST never be marked so.
 - <a id="docviewer-fr-024"></a>**DOCVIEWER-FR-024**: A stored copy fetched more than 10 minutes before the search MUST count as no copy: it MUST never be returned, and that source system MUST be unavailable.
 - <a id="docviewer-fr-025"></a>**DOCVIEWER-FR-025**: While a request to a source system for a VIN is on its way, every other search of that VIN MUST wait for that request's outcome instead of sending another request to that source system.
-- <a id="docviewer-fr-026"></a>**DOCVIEWER-FR-026**: After 5 requests in a row to a source system fail, the system MUST not ask that source system for 30 seconds, counting it as failed for every search meanwhile; it MUST then ask it once, asking it as usual again if it answers and not asking it for 30 seconds more if it fails.
+- <a id="docviewer-fr-026"></a>**DOCVIEWER-FR-026**: After 5 requests in a row from an instance of the service to a source system fail, that instance MUST not ask that source system for 30 seconds, counting it as failed for every search it serves meanwhile; it MUST then ask it once, asking it as usual again if it answers and not asking it for 30 seconds more if it fails.
 
 **Errors**
 

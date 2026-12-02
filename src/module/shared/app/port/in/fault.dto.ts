@@ -1,4 +1,4 @@
-import { z } from "../../../domain/libs/validator.lib";
+import { z } from "../../../lib/validator.lib";
 import { dto, groupByType } from "./dto.schema";
 
 /** A fault as the person is told of it: its name, what is wrong and the next move. */

@@ -1,4 +1,4 @@
-import { z } from "../../../../shared/domain/libs/validator.lib";
+import { z } from "../../../../shared/lib/validator.lib";
 import type { SourceSystem } from "./source-system.value-object";
 
 /** What every source system's document carries: the source system holding it, its id, type and title there, when it was fetched from there, and a link to open it there. */
