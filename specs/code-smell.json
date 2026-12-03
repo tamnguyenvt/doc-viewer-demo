@@ -1,0 +1,376 @@
+{
+  "files": {
+    "src/module/doc-viewer/app/port/in/doc-viewer.dto.ts": {
+      "hash": "e5ba8ad581f3c7332fb0afdb98362f17fef5a7ec724d194301444f3062ce3982",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/doc-viewer/app/port/in/searching-documents.port.ts": {
+      "hash": "e96756cee8bdfb93a89729a2dd7d6aa4e8326a99ba405b2e1547cd3206ff0f27",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/doc-viewer/app/port/out/fetching-sale-api.port.ts": {
+      "hash": "c1d1c2eadc8cd23d9f9e1fc832bd5a2f6738615f4cbac03b21490cd06568bb0a",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/doc-viewer/app/port/out/fetching-service-system-api.port.ts": {
+      "hash": "3dd97dd5b7d435adf677ab335d9340bafada404b02019b9525f775efea2b5542",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/doc-viewer/app/port/out/fetching-source-api.port.ts": {
+      "hash": "d71fa580ed64969a947b1755d55c3580e3240bec674eb3ecc72c2e66e0a24101",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/doc-viewer/app/port/out/locking-source-request.port.ts": {
+      "hash": "6c2e28afe18affe0a7ae86cd7cf7d3e704f5a9941e8873f44fd2ae2db7f7361b",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/doc-viewer/app/port/out/managing-source-document-cache.port.ts": {
+      "hash": "8557fbe6fb86751020b3d63e8ee9ecdb91c8131310a714e8be914df61e6b3ecc",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/doc-viewer/app/port/out/reading-clock.port.ts": {
+      "hash": "d64798ccf23049c3ebfd8e333f3f1dc88131092ef1629cc20767bb9a4a8c5be1",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/doc-viewer/app/port/out/recording-apm.port.ts": {
+      "hash": "96a4ac30ae701b5d63942ddaf1629fc68a7a5ff2a93d4246b01df45ee4f03d6f",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/doc-viewer/app/searching-documents.use-case.ts": {
+      "hash": "38e74fee2ed4ca180a3eb4d6cb7ee836058bc9b17d352d6b8242c917def23279",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/doc-viewer/domain/models/caching-source/caching-source-policy.value-object.ts": {
+      "hash": "23b14b9b31b8b98d2b6adad3752d59b2108807fa6fbf57b6c8ec3dbff6976289",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/doc-viewer/domain/models/doc-viewer.fault.ts": {
+      "hash": "d70c65ed02b2607621667d9e4ce028858759d01affb7d21a5b617794d4fa4114",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/doc-viewer/domain/models/fetching-source/fetching-source-policy.value-object.ts": {
+      "hash": "7744a82d862c5264db9425159753321e3226de3ecb58ed77bd6cb477b1116b82",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/doc-viewer/domain/models/metrics/search-metric.ts": {
+      "hash": "353f57b8124cb8f53f6ca0deeed8e1c709144b02db81033ba2aaafc270f37138",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/doc-viewer/domain/models/metrics/search-result.value-object.ts": {
+      "hash": "547ca2a136b1beb5801056b82250747e71c02e34f927798b5ad1ba55bcefe24b",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/doc-viewer/domain/models/metrics/source-metric.ts": {
+      "hash": "4d0f0096853887bb74a481a2ad4b22993cc72dbdf5da05ff93e217ce400399f9",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/doc-viewer/domain/models/source-breaker/source-breaker-policy.value-object.ts": {
+      "hash": "c971d0ae5e01304fd30d01e50e9a57a9f3aab92cd7a8a681e6eda8c78ccd2794",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/doc-viewer/domain/models/source-document/sale-document-content.value-object.ts": {
+      "hash": "d5a6509f65684e11f41aeadc44f6ce8ba9c97da84b205f6fdd0d857fb88cd84e",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/doc-viewer/domain/models/source-document/service-record-content.value-object.ts": {
+      "hash": "eaf523fdd2b6642ddc9aada4ff22c35631aa757503cb7060a07f2f3f102006cb",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/doc-viewer/domain/models/source-document/source-document-metadata.value-object.ts": {
+      "hash": "78701eef09be461d34dc527cc9ab630418af2d4899d67e7dcffe190e10f2eb30",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/doc-viewer/domain/models/source-document/source-document.factory.ts": {
+      "hash": "390ce4bc76949c01a9ceeea89befe680457b5ff9d83b8325a84297540d8af2e0",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/doc-viewer/domain/models/source-document/source-document.ts": {
+      "hash": "887c835066b7f3e22b86709900db47b74fa3eda4f1863ab237af555e10b33a9a",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/doc-viewer/domain/models/source-document/source-system.value-object.ts": {
+      "hash": "f1a6a0f4a97c443715be7ebbd4c28a99a4b5340c31f6186b6ecb2dd43a7ad14a",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/doc-viewer/domain/models/source-document/vin.value-object.ts": {
+      "hash": "d6e5c0838ed4d7628c68ccb9e51474a723e842b6f39f29e4448de86c5ebcfe1f",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/doc-viewer/infra/elastic/elastic-apm.adapter.ts": {
+      "hash": "f4d318d78d166bca08c103929de32a0259ea1e95a42d046def6130b0e39b48f3",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/doc-viewer/infra/elastic/start-elastic-apm.script.cjs": {
+      "hash": "7a95c6bd141b1bad83c6590edda40e0fd9ed2cbdc86f55a306e51e7c56256568",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/doc-viewer/infra/http/http-sale-api.adapter.ts": {
+      "hash": "6024baf6c4cccecd36e018d794d25284ec9aa6af9f130b8f0b7b4e876b53c667",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/doc-viewer/infra/http/http-service-system-api.adapter.ts": {
+      "hash": "ada242c12a93dc4f8c6d960dc7a78d2194d239d3b7628566e9e2e55e61d5ec49",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/doc-viewer/infra/in-memory/in-memory-apm.adapter.ts": {
+      "hash": "a6dcc476eb9bdf0c8cab9672088d40b2c117e4d612bd15392a21323260482c3a",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/doc-viewer/infra/in-memory/in-memory-clock.adapter.ts": {
+      "hash": "5f2bbb59b54c40597db9721350b350b772a5eb0623f20d557ad8cbe953bf6238",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/doc-viewer/infra/in-memory/in-memory-sale-api.adapter.ts": {
+      "hash": "a7867d36e760065a62faefd372c66e37f02e617d6a270031f6e58d374c7b3c78",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/doc-viewer/infra/in-memory/in-memory-service-system-api.adapter.ts": {
+      "hash": "2e5bee26afbca2a78be9bec780738a14fb6a41fa9ab2aa477df2010640752cd3",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/doc-viewer/infra/in-memory/in-memory-source-cache-repository.adapter.ts": {
+      "hash": "b2ee2dba83c0a42ecd5f2a3189abdb6d5807ed033921b1572ed7e2d4e9f25d9d",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/doc-viewer/infra/in-memory/in-memory-source-request-lock.adapter.ts": {
+      "hash": "2b4de2400ad5ab296bdda41b7b8095856986e8911af7e106a7aec733b2430b72",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/doc-viewer/infra/redis/redis-source-cache-repository.adapter.ts": {
+      "hash": "88c1b18e4ddce1bf0e0c2f5973c9bf86583c3a74cb6fe5c11fd1022e524d1814",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/doc-viewer/infra/redis/redis-source-request-lock.adapter.ts": {
+      "hash": "355aa971b32c8de59fa958690d94ef7af38b1b2312698278aeb80a33d899987e",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/doc-viewer/infra/system-clock.adapter.ts": {
+      "hash": "f131538b5b8b933849cc27672ae7b751f63dda0aba792ceee01039b7dc7dbeac",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/doc-viewer/main.ts": {
+      "hash": "79cc244a4e346882f49c42c0c164834e1a636239bd13507427152f2bb203ef8e",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/doc-viewer/module.ts": {
+      "hash": "354c128e20ffb35bf806d3a9651d469b627e150fec19c7d621e0f9eacc7fce46",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/doc-viewer/presentation/http/documents.routes.ts": {
+      "hash": "8b11cdc201064baf353074eda1dd4a22bc2b13d93a78ca3385728766a8fb3353",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/doc-viewer/presentation/http/search-documents.examples.ts": {
+      "hash": "75ea8509f684eae2a5f432853b72d1d1b207f22e498a3a9fb9db8a820c9d2901",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/doc-viewer/tests/app/searching-documents.use-case.test.ts": {
+      "hash": "91a47c10523cd4cd74c8b03a6c2bb3ee0d0e662a066dc86fe31a05ba1d02b94f",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/doc-viewer/tests/infra/http-source-api.adapter.test.ts": {
+      "hash": "794c380b5aae33cce0e903c1357db984ec60b147f270d652c6da48968e023369",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/doc-viewer/tests/infra/redis-source-cache-repository.adapter.test.ts": {
+      "hash": "d11cfb2d4807ef18c04a21aed9ee83ff85e4c2f541594958ab3c8dadfce98d11",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/doc-viewer/tests/infra/redis-source-request-lock.adapter.test.ts": {
+      "hash": "18a368e94e71ed9d25e0fce7c303d2e5c4b12c3d4ebe23b73a058d5cab395b7c",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/doc-viewer/tests/presentation/http/documents.routes.test.ts": {
+      "hash": "07b6d826b0b530edbe7234ea731344ad2c7539add5d233eef6082f598b6dbb7b",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/shared/app/application-service.base.ts": {
+      "hash": "fa1a978eb83a89dd7cd905541b04435ce2aaec161cfd093352a78d8b6ea24de9",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/shared/app/port/in/dto.schema.ts": {
+      "hash": "b170e90c20643f2ae825d95fe8e900594c5f7d64d6dff0d84b18a80ca9705a25",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/shared/app/port/in/fault.dto.ts": {
+      "hash": "d7115cb2f53bd9cb4ff73cd62dd371119fc4fac1a4e81b3e553e0debe4ca762e",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/shared/app/port/in/index.ts": {
+      "hash": "2ffcded7e87563e87f99b7f5946437feee388fef461d48f5ee9b586471f69100",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/shared/app/port/out/reporting-progress.port.ts": {
+      "hash": "094209fdfd79152259c2e8066a2dff2b2d9e79a24786b5bf3960474178c1f911",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/shared/domain/models/adapter.fault.ts": {
+      "hash": "507013df0b06e45323cd86b6210c76a6459d53a9b8b329673a65bf07af1cf30d",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/shared/domain/models/application.fault.ts": {
+      "hash": "ff6eca47231632bd5f54d74772242aad1eaef24286fcbb5ba346ebf39348ba53",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/shared/domain/models/domain.fault.ts": {
+      "hash": "1af784b3f2e27fd22dbccb2b977d35bbd974f79377bb02db4a35757d57ebe3f7",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/shared/domain/models/lib.fault.ts": {
+      "hash": "350f37465dd6487437afe5f9bcf385794456e250b4cc8ef419632fd6d5ae64b0",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/shared/infra.ts": {
+      "hash": "75dbdffc4f8c7834932c553c623971cbf800cad11f2233a3ac0800a59815ff0e",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/shared/infra/console-reporter.adapter.ts": {
+      "hash": "68046b7d656ad4bbc56bdd1e79a7cbb832f18356d016d4145c7f83ae041d1155",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/shared/infra/in-memory/in-memory-reporter.adapter.ts": {
+      "hash": "2f0675cf7095bf57539de9ab903bd832174ef97d4f0e8e6f7e08c2fdd44d53d6",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/shared/lib/circuit-breaker.lib.ts": {
+      "hash": "bb2a950bbb33e3db0ec3f9362d60291f1ba8f89627672c6dadae0f2d39e8e84a",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/shared/lib/validator.lib.ts": {
+      "hash": "8b54e8bc63a09adf9609dee270b888efeb2718697147a2f7dd9eb7070008d33b",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/shared/module.ts": {
+      "hash": "4ca60474d95df9195b9449749ffc5b9b061f6875141c433eb609b8451d9abd62",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    },
+    "src/module/shared/tests/lib/circuit-breaker.lib.test.ts": {
+      "hash": "b1ccd3a665eeef2b0ca15fbead0ad0bc2ab90ac8a88bee0bde2dfc525b2b28bd",
+      "assessed": "2026-12-03",
+      "good": true,
+      "findings": []
+    }
+  }
+}
