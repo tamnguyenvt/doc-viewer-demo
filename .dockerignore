@@ -1,0 +1,6 @@
+# only what the image is built from reaches it
+*
+!package.json
+!pnpm-lock.yaml
+!tsconfig.json
+!src

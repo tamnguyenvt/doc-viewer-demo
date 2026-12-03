@@ -1,6 +1,31 @@
-# Redis for the Doc Viewer Service's cache (NOTE-008), and the Elastic stack its searches are
-# recorded to (NOTE-005); the services themselves run by pnpm start:*
+# Redis for the Doc Viewer Service's cache (NOTE-008), the Elastic stack its searches are
+# recorded to (NOTE-005), and the mocked source systems (NOTE-007); the Doc Viewer Service
+# itself runs by pnpm start:doc-viewer
 services:
+  # each mock reads its behaviour when it starts: SALES_BEHAVIOUR=fail docker compose up -d mock-sales
+  # starts it again set to fail; a delay is passed only where it is set, and read only with slow
+  mock-sales:
+    build: .
+    image: keyloop-test-mocks
+    command: ["pnpm", "start:mock-sales"]
+    init: true
+    environment:
+      - SALES_BEHAVIOUR=${SALES_BEHAVIOUR:-answer}
+      - SALES_DELAY_MS
+    ports:
+      - "127.0.0.1:3001:3001"
+
+  mock-service-system:
+    build: .
+    image: keyloop-test-mocks
+    command: ["pnpm", "start:mock-service-system"]
+    init: true
+    environment:
+      - SERVICE_BEHAVIOUR=${SERVICE_BEHAVIOUR:-answer}
+      - SERVICE_DELAY_MS
+    ports:
+      - "127.0.0.1:3002:3002"
+
   redis:
     image: redis:7.4-alpine
     ports:

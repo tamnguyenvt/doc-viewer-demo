@@ -41,6 +41,7 @@ what it can when one of the systems is down.
 
 - Q: How does an answer group its documents and tell a stored copy? → A: By source system: each source system that yields documents has its own group, marked as served from its stored copy or not, its documents each still naming their source system and the time they were fetched; a source system that yields nothing is named unavailable, apart ([DOCVIEWER-FR-004](#docviewer-fr-004), [DOCVIEWER-FR-014](#docviewer-fr-014)).
 - Q: What does a search's record hold of each source system? → A: Only what the requests it sends to the source systems and to the cache tell: each with its outcome and time; a search waiting on another's request holds no request of that source system; counts hold every source system's outcome ([DOCVIEWER-FR-015](#docviewer-fr-015), [DOCVIEWER-FR-016](#docviewer-fr-016), [DOCVIEWER-SC-005](#docviewer-sc-005)).
+- Q: Does every outcome of the contract get a command-line example? → A: Every one but the internal fault (500): no request brings it about on purpose, so the contract keeps its example with no command ([DOCVIEWER-FR-017](#docviewer-fr-017)).
 - Q: Does an answer tell what it was searched by? → A: Yes, as every kind of search will: what it searched, a vehicle, and its VIN as searched, in place of the VIN alone ([DOCVIEWER-FR-001](#docviewer-fr-001)).
 
 ## User Scenarios & Testing *(mandatory)*
@@ -211,7 +212,7 @@ searches run.
 
 ### DOCVIEWER Story 5 - Try every search from its published contract (Priority: P3)
 
-**Status**: Todo
+**Status**: Done
 
 A developer who will build a client reads one contract describing the search,
 each answer it can give and each error, and runs a ready command-line example
@@ -292,7 +293,7 @@ and one served from the stored copy, and each answers as the contract says.
 
 **Contract**
 
-- <a id="docviewer-fr-017"></a>**DOCVIEWER-FR-017**: The system MUST publish a contract describing the search, every answer and every error it gives, with a command-line example for each outcome that runs against the running service.
+- <a id="docviewer-fr-017"></a>**DOCVIEWER-FR-017**: The system MUST publish a contract describing the search, every answer and every error it gives, with a command-line example for each outcome that runs against the running service, but the internal fault (500), which no request brings about on purpose.
 
 ### Key Entities *(include if the product holds data)*
 

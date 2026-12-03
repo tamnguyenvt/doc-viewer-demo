@@ -21,7 +21,8 @@ src/module/
     main.ts
   mock-service-system/     fake Service System, laid out as mock-sales
 specs/                     spec, this document, decisions
-docker-compose.yml         Redis, and Elasticsearch, Kibana and APM Server; the services run by pnpm start:*
+docker-compose.yml         Redis, Elasticsearch, Kibana and APM Server, and the two mocks; the Doc Viewer Service runs by pnpm start:doc-viewer
+Dockerfile                 the mocks' image
 ```
 
 Laid out as the charter's hexagonal architecture, each service holding its
@@ -180,19 +181,6 @@ None.
   of that VIN wait for it.
 - **CB**: circuit breaker
 
-## 12. How GenAI assisted the design
+## 12. Assumptions
 
-Built with Claude Code as a collaborator; the developer decided, the AI
-proposed and checked.
-
-- The AI read the challenge and mapped it to a spec before any design.
-- The developer chose the stack and shape; the AI checked each choice
-  against the spec and pushed back where it broke something.
-- The developer reviewed the AI's work, challenged some points and asked
-  the AI to change them.
-- The AI wrote the documents; the developer reviewed them so a person can
-  read them.
-
-## 13. Assumptions
-
-Destination API has etag cache.
+None.

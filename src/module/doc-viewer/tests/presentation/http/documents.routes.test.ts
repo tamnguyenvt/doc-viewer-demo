@@ -1,10 +1,15 @@
+import { readFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
+import { join } from "node:path";
 import { type ServerType, serve } from "@hono/node-server";
 import { createSaleDocumentsRoutes } from "../../../../mock-sales/module";
 import { createServiceRecordsRoutes } from "../../../../mock-service-system/module";
 import { InMemoryReporter } from "../../../../shared/infra";
+import { DocViewerDTOs, FaultDTOs } from "../../../app/port/in/searching-documents.port";
 import { FailedSourceApiFault } from "../../../app/port/out/fetching-sale-api.port";
 import { SearchingDocuments } from "../../../app/searching-documents.use-case";
+import { SourceSystem } from "../../../domain/models/source-document/source-system.value-object";
+import { Vin } from "../../../domain/models/source-document/vin.value-object";
 import { HttpSaleApi } from "../../../infra/http/http-sale-api.adapter";
 import { HttpServiceSystemApi } from "../../../infra/http/http-service-system-api.adapter";
 import { InMemoryApm } from "../../../infra/in-memory/in-memory-apm.adapter";
@@ -29,9 +34,12 @@ function serveOnFreePort(fetchHandler: Parameters<typeof serve>[0]["fetch"]): Pr
 async function createDocumentsApp({
   saleMockBehaviour,
   serviceMockBehaviour,
+  sourceCacheRepository,
 }: {
   saleMockBehaviour?: Parameters<typeof createSaleDocumentsRoutes>[0];
   serviceMockBehaviour?: Parameters<typeof createServiceRecordsRoutes>[0];
+  /** Shared by two apps, as the Redis of one running service is across restarts of a mock. */
+  sourceCacheRepository?: InMemorySourceCacheRepository;
 } = {}) {
   const saleApiUrl = await serveOnFreePort(createSaleDocumentsRoutes(saleMockBehaviour).fetch);
   const serviceSystemApiUrl = await serveOnFreePort(
@@ -41,13 +49,13 @@ async function createDocumentsApp({
   const searchingDocuments = new SearchingDocuments({
     saleApi: new HttpSaleApi(saleApiUrl, 30_000, clock),
     serviceSystemApi: new HttpServiceSystemApi(serviceSystemApiUrl, 30_000, clock),
-    sourceCacheRepository: new InMemorySourceCacheRepository(clock),
+    sourceCacheRepository: sourceCacheRepository ?? new InMemorySourceCacheRepository(clock),
     sourceRequestLock: new InMemorySourceRequestLock(clock),
     clock,
     reporter: new InMemoryReporter(),
     apm: new InMemoryApm(clock),
   });
-  return createDocumentsRoutes(searchingDocuments);
+  return createDocumentsRoutes(searchingDocuments, "0.0.0-test");
 }
 
 afterEach(async () => {
@@ -225,6 +233,7 @@ describe("GET /vehicles/{vin}/documents when the client cancels its search", () 
           reporter: new InMemoryReporter(),
           apm: new InMemoryApm(clock),
         }),
+        "0.0.0-test",
       ).fetch,
     );
     const searchAbortController = new AbortController();
@@ -253,5 +262,187 @@ describe("GET /vehicles/{vin}/documents when the client cancels its search", () 
         ],
       },
     });
+  });
+});
+
+interface OpenApiExample {
+  summary: string;
+  value: unknown;
+}
+
+interface OpenApiDocument {
+  openapi: string;
+  paths: Record<
+    string,
+    {
+      get: {
+        parameters: { name: string; in: string; required: boolean; description: string }[];
+        responses: Record<
+          string,
+          {
+            description: string;
+            content: {
+              "application/json": {
+                schema: { properties: Record<string, unknown> };
+                examples: Record<string, OpenApiExample>;
+              };
+            };
+          }
+        >;
+      };
+    }
+  >;
+}
+
+describe("GET /openapi.json, the published contract of the search (DOCVIEWER Story 5)", () => {
+  it("describes the VIN the search takes, the answer with its documents and outcomes, and every error (scenario 1)", async () => {
+    const documentsApp = await createDocumentsApp();
+
+    const response = await documentsApp.request("/openapi.json");
+
+    expect(response.status).toBe(200);
+    const openApiDocument: OpenApiDocument = await response.json();
+    expect(openApiDocument.openapi).toMatch(/^3\.1\./);
+    const searchOperation = openApiDocument.paths["/vehicles/{vin}/documents"].get;
+    expect(searchOperation.parameters).toEqual([
+      expect.objectContaining({
+        name: "vin",
+        in: "path",
+        required: true,
+        description: expect.stringContaining("17"),
+      }),
+    ]);
+    expect(Object.keys(searchOperation.responses).sort()).toEqual(["200", "400", "500", "503"]);
+    expect(
+      Object.keys(searchOperation.responses["200"].content["application/json"].schema.properties),
+    ).toEqual(["searchInput", "sources", "unavailableSources"]);
+    for (const errorStatus of ["400", "500", "503"]) {
+      expect(
+        Object.keys(
+          searchOperation.responses[errorStatus].content["application/json"].schema.properties,
+        ),
+      ).toEqual(["name", "message", "fix"]);
+    }
+    const exampleNamesByStatus = Object.fromEntries(
+      Object.entries(searchOperation.responses).map(([responseStatus, operationResponse]) => [
+        responseStatus,
+        Object.keys(operationResponse.content["application/json"].examples),
+      ]),
+    );
+    expect(exampleNamesByStatus).toEqual({
+      "200": [
+        "bothSourcesAnswered",
+        "vinWithoutDocuments",
+        "salesServedFromCache",
+        "salesCouldNotBeFetched",
+        "salesDidNotAnswerInTime",
+      ],
+      "400": ["invalidVin"],
+      "503": ["noSourceYieldsDocuments"],
+      "500": ["internalFault"],
+    });
+    for (const [responseStatus, operationResponse] of Object.entries(searchOperation.responses)) {
+      const responseSchema =
+        responseStatus === "200"
+          ? DocViewerDTOs.SearchDocumentsOutcome.shape.data
+          : FaultDTOs.Fault.shape.data;
+      for (const responseExample of Object.values(
+        operationResponse.content["application/json"].examples,
+      )) {
+        // the schema strips any key it does not know, at every depth: an example holding one differs from what it parses to
+        expect(responseSchema.parse(responseExample.value)).toEqual(responseExample.value);
+      }
+    }
+  });
+
+  const readmeText = readFileSync(join(import.meta.dirname, "../../../../../../README.md"), "utf8");
+  /** The request path of the last curl command under the README's heading of an example of the contract. */
+  function findExampleRequestPath(exampleName: string): string {
+    const exampleSectionText = readmeText.split(`### \`${exampleName}\``)[1]?.split(/\n#{2,3} /)[0];
+    const requestPaths = [
+      ...(exampleSectionText ?? "").matchAll(/curl .*?http:\/\/localhost:3000(\S+)/g),
+    ].map((curlMatch) => curlMatch[1]);
+    expect(requestPaths.length).toBeGreaterThan(0);
+    return requestPaths[requestPaths.length - 1];
+  }
+
+  it.each([
+    ["200", "bothSourcesAnswered", {}],
+    ["200", "vinWithoutDocuments", {}],
+    ["200", "salesCouldNotBeFetched", { saleMockBehaviour: { behaviour: "fail" } }],
+    [
+      "200",
+      "salesDidNotAnswerInTime",
+      { saleMockBehaviour: { behaviour: "slow", delayMs: 5_200 } },
+    ],
+    ["400", "invalidVin", {}],
+    [
+      "503",
+      "noSourceYieldsDocuments",
+      { saleMockBehaviour: { behaviour: "fail" }, serviceMockBehaviour: { behaviour: "fail" } },
+    ],
+  ] as const)(
+    "answers the README's command-line example of %s %s as the contract's example (scenario 2)",
+    async (responseStatus, exampleName, mockBehaviours) => {
+      const documentsApp = await createDocumentsApp(mockBehaviours);
+      const openApiDocument: OpenApiDocument = await (
+        await documentsApp.request("/openapi.json")
+      ).json();
+
+      const response = await documentsApp.request(findExampleRequestPath(exampleName));
+
+      expect(String(response.status)).toBe(responseStatus);
+      expect(await response.json()).toEqual(
+        openApiDocument.paths["/vehicles/{vin}/documents"].get.responses[responseStatus].content[
+          "application/json"
+        ].examples[exampleName].value,
+      );
+    },
+    10_000,
+  );
+
+  it("answers the README's command-line example of 200 salesServedFromCache, after the Sales System answered and then fails, as the contract's example (scenario 2)", async () => {
+    const sourceCacheRepository = new InMemorySourceCacheRepository(
+      new InMemoryClock(new Date("2026-11-30T10:00:00.000Z")),
+    );
+    const answeringApp = await createDocumentsApp({ sourceCacheRepository });
+    const openApiDocument: OpenApiDocument = await (
+      await answeringApp.request("/openapi.json")
+    ).json();
+    const answeredResponse = await answeringApp.request(
+      findExampleRequestPath("salesServedFromCache"),
+    );
+    // the cache is written without the search waiting for it: wait for the Sales System's to be there
+    const answeredVin = Vin.of((await answeredResponse.json()).searchInput.vin);
+    for (let waitRound = 0; ; waitRound++) {
+      if (
+        (await sourceCacheRepository.loadSourceCache(SourceSystem.SALES, answeredVin)) !== undefined
+      ) {
+        break;
+      }
+      if (waitRound === 200) {
+        throw new Error("The Sales System's cache was not written within a second of its answer.");
+      }
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    const failingSalesApp = await createDocumentsApp({
+      saleMockBehaviour: { behaviour: "fail" },
+      sourceCacheRepository,
+    });
+
+    const servedFromCacheResponse = await failingSalesApp.request(
+      findExampleRequestPath("salesServedFromCache"),
+    );
+
+    expect(servedFromCacheResponse.status).toBe(200);
+    expect(await servedFromCacheResponse.json()).toEqual(
+      openApiDocument.paths["/vehicles/{vin}/documents"].get.responses["200"].content[
+        "application/json"
+      ].examples.salesServedFromCache.value,
+    );
+  });
+
+  it("names in the README the example of the contract that no request can bring about on purpose", () => {
+    expect(readmeText).toContain("### No example: `internalFault`");
   });
 });

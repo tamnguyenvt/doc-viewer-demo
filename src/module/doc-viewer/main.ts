@@ -1,5 +1,6 @@
 import { serve } from "@hono/node-server";
 import { createClient } from "@redis/client";
+import packageManifest from "../../../package.json" with { type: "json" };
 import { ConsoleReporter } from "../shared/infra";
 import { SearchingDocuments } from "./app/searching-documents.use-case";
 import { ElasticApm } from "./infra/elastic/elastic-apm.adapter";
@@ -84,7 +85,7 @@ const searchingDocuments = new SearchingDocuments({
 
 serve(
   {
-    fetch: createDocumentsRoutes(searchingDocuments).fetch,
+    fetch: createDocumentsRoutes(searchingDocuments, packageManifest.version).fetch,
     port: docViewerConfig.port,
   },
   (addressInfo) => console.info(`Doc Viewer Service listening on port ${addressInfo.port}`),
