@@ -6,14 +6,22 @@ system that holds them.
 
 ## Index
 
-1. [`Keyloop Coding Challange.pdf`](specs/Keyloop%20Coding%20Challange.pdf) —
+1. [`specs/Keyloop Coding Challange.pdf`](specs/Keyloop%20Coding%20Challange.pdf) —
    the challenge; the Document Viewer is its Exercise D.
-2. [`features.md`](specs/features.md)
-3. [`spec.md`](specs/spec.md)
-4. [`architecture.md`](specs/architecture.md)
-5. [`architecture-notes.md`](specs/architecture-notes.md)
-6. [`ADR.md`](specs/ADR.md) — the decision records
-7. [`plan.json`](specs/plan.json)
+2. [`specs/features.md`](specs/features.md) — the list of features, one line
+   each.
+3. [`specs/spec.md`](specs/spec.md) — the index of the specs.
+4. [`specs/architecture.md`](specs/architecture.md) — the overall architecture
+   and system design.
+5. [`specs/architecture-notes.md`](specs/architecture-notes.md) — the notes
+   tied to each part of the architecture: the technical decisions the specs do
+   not hold.
+6. [`specs/ADR.md`](specs/ADR.md) — the decision records for architecture
+   changes.
+7. [`specs/plan.json`](specs/plan.json) — the roadmap: every story, the
+   stories it depends on, and the evidence of each one done.
+8. [`specs/quality.md`](specs/quality.md) — the checklist of the quality pass,
+   and its last report.
 
 ## The contract
 
@@ -88,10 +96,19 @@ asked. Answers 400.
 curl -s -w '%{stderr}HTTP %{http_code}\n' http://localhost:3000/vehicles/1HGCM82633A00435/documents | jq
 ```
 
+### `pathNotFound`
+
+A path that names no search — a VIN holding a `/`, an empty one, or any path
+the service does not answer — is told so with its reason. Answers 404.
+
+```bash
+curl -s -w '%{stderr}HTTP %{http_code}\n' http://localhost:3000/vehicles/1HGCM8263/3A004352/documents | jq
+```
+
 ### `salesServedFromCache`
 
 The Sales System fails within 10 minutes of `bothSourcesAnswered`: its
-documents come from its stored copy, its group marked `fromCache`, each
+documents come from its cache, its group marked `fromCache`, each
 document with the time it was fetched. Start the mocked Sales System again,
 set to fail:
 
@@ -109,7 +126,7 @@ Answers 200.
 
 ### `salesCouldNotBeFetched`
 
-The Sales System still fails, and nothing of it is stored for this VIN: the
+The Sales System still fails, and nothing of it is cached for this VIN: the
 Service System's documents are answered, and the Sales System is named in
 `unavailableSources` with the reason. Answers 200.
 
@@ -138,7 +155,7 @@ Answers 200.
 
 ### `noSourceYieldsDocuments`
 
-Both source systems fail and neither has a stored copy for the VIN: the
+Both source systems fail and neither has a cache for the VIN: the
 search fails, naming both. Start both mocked source systems again, set to
 fail:
 
@@ -176,14 +193,26 @@ integration Kibana offers while it is empty.
 
 ## How GenAI assisted the design
 
-I built my own cherry-works here https://github.com/tamnguyenvt/cherry-works (public but i did not advertise it)
-This framwork is to build "charters" (group of guideline, skill, subagent task, playbook workflow, mcp gatewway, script, ... ) to standardize harness engineering with AI Agent. Work across different agent provider.
+I built my own framework, cherry-works
+(https://github.com/tamnguyenvt/cherry-works — public, though I have not
+advertised it). It builds "charters": groups of guides, skills, subagent
+tasks, playbook workflows, an MCP gateway, scripts and more, to standardize
+harness engineering with AI agents. It works across different agent
+providers.
 
-In this project, i created 2 charters:
+In this project, I used two charters:
 
-- sdd charter for spec-driven development. Help me to plan, break down ideas into storys, functional requirements, successful criteria, validate and ensure the spec consistent over time, between spec each other and between spec and code
-- coding standard includes hexagonal architecture, file naming, coding convention
-- implementing with tdd approach with
-- code review themselves (very strict review with tens of rounds)
-- me to final review and make approval
-- playbooks i usually use: /sdd-quality, /sdd-code-smell, /sdd-plan, /sdd-implement
+- **SDD**, for spec-driven development: it helps me plan, break ideas down
+  into stories, functional requirements and success criteria, and keep the
+  specs consistent over time, with each other and with the code.
+- **Coding standard**: hexagonal architecture, file naming and coding
+  conventions.
+
+How I worked with them:
+
+- Each story is implemented test first (TDD).
+- An agent that did not write the change reviews it, strictly, over many
+  rounds.
+- I review last and approve.
+- The playbooks I use most: `/sdd-quality`, `/sdd-code-smell`, `/sdd-plan`,
+  `/sdd-implement`.

@@ -57,7 +57,7 @@ flowchart LR
   client -- "search by VIN" --> api
   api -- "documents of a VIN,<br/>both in parallel" --> sales
   api -- "documents of a VIN,<br/>both in parallel" --> service
-  api -- "stored copies, in-flight locks<br/>(pub/sub)" --> redis
+  api -- "caches, in-flight locks<br/>(pub/sub)" --> redis
   api -.-> elastic
 
   classDef container fill:#1168bd,stroke:#0b4884,color:#fff
@@ -76,7 +76,7 @@ flowchart LR
 1. Doc Viewer Service receives VIN.
 2. For each source, in parallel:
   - check circuit breaker open (cb status stored in instance memory, its own alone)
-  - cb is open, try to serve cache copy (if exists)
+  - cb is open, try to serve its cache (if exists)
   - set fetching flag (redis) to avoid same sources requeested to server at the same time
   - subscribe (redis) for results
   - fetched successfully, asynchronously create result cache to redis
@@ -100,7 +100,7 @@ None. Stubbed by the OpenAPI contract and cURL examples.
 
 | Service | What it does |
 |---|---|
-| **Doc Viewer Service** | Receives the user's search, calls the source systems, shares an in-flight call, keeps the stored copies and the circuit breakers. |
+| **Doc Viewer Service** | Receives the user's search, calls the source systems, shares an in-flight call, keeps the caches and the circuit breakers. |
 | **Mock Sales / Mock Service** | Fake source systems; can be set to answer, fail, be slow or return garbage. |
 
 ### 3.3. Technologies
@@ -111,7 +111,7 @@ None. Stubbed by the OpenAPI contract and cURL examples.
 | Hono + @hono/zod-openapi | Every service: small and fast; the OpenAPI contract is generated from the zod schemas of the routes. |
 | Hexagonal modules | Swap the store or logging backend without touching business logic; easy to unit-test. |
 | One package, one `main.ts` per service | The services share the kernel without publishing it, and each still runs on its own. |
-| Redis | Copies live 10 minutes, so no durable store is needed; locks with TTL and pub/sub share one view across instances. |
+| Redis | Caches live 10 minutes, so no durable store is needed; locks with TTL and pub/sub share one view across instances. |
 | Elastic APM | Logs, metrics and traces from one agent, viewed in Kibana. |
 | Biome, dependency-cruiser | Lint/format; keep the architecture's layers clean. |
 | Jest (ts-jest) | Unit and HTTP tests, each use case driven through its port over `InMemory*` adapters. |
@@ -121,9 +121,9 @@ None. Stubbed by the OpenAPI contract and cURL examples.
 
 | Store | Type | Purpose |
 |---|---|---|
-| Redis | in-memory key-value, pub/sub | Stored copies (10 min), in-flight locks and outcomes |
+| Redis | in-memory key-value, pub/sub | Caches (10 min), in-flight locks and outcomes |
 
-Redis keeps nothing across a restart that matters: a lost copy only means one
+Redis keeps nothing across a restart that matters: a lost cache only means one
 fewer fallback for at most 10 minutes. Its keys are in the notes:
 [NOTE-004](architecture-notes.md#note-004-redis-keys-and-channels).
 
@@ -175,7 +175,7 @@ None.
 
 - **VIN**: Vehicle Identification Number.
 - **Source system**: Sales System or Service System.
-- **Stored copy**: the last documents a source returned for a VIN, kept
+- **Cache**: the last documents a source system returned for a VIN, kept
   10 minutes.
 - **In-flight call**: a call to a source for a VIN on its way; other searches
   of that VIN wait for it.

@@ -5,12 +5,7 @@ import {
   FailedSourceApiFault,
   MalformedSourceApiAnswerFault,
 } from "../../app/port/out/fetching-sale-api.port";
-import {
-  FailedSourceRequestLockFault,
-  type ForLockingSourceRequest,
-  SourceRequestEnding,
-  SourceRequestLockHolder,
-} from "../../app/port/out/locking-source-request.port";
+import { FailedSourceRequestLockFault } from "../../app/port/out/locking-source-request.port";
 import { SearchingDocuments } from "../../app/searching-documents.use-case";
 import { InMemoryApm } from "../../infra/in-memory/in-memory-apm.adapter";
 import { InMemoryClock } from "../../infra/in-memory/in-memory-clock.adapter";
@@ -72,7 +67,7 @@ function createSearchingDocuments({
 }
 
 describe("SearchingDocuments", () => {
-  it("answers with one list of both source systems' documents, each with its source, id, type, title, the time it was fetched and link (scenario 1)", async () => {
+  it("answers with both source systems' documents, grouped by source system, each with its source, id, type, title, the time it was fetched and link (scenario 1)", async () => {
     const { searchingDocuments } = createSearchingDocuments();
 
     const searchDocumentsOutcomeDTO = await searchingDocuments.searchVehicleDocuments(KNOWN_VIN);
@@ -181,8 +176,8 @@ describe("SearchingDocuments", () => {
       searchDocumentsOutcomeDTO.type === "SearchDocumentsOutcome" &&
         searchDocumentsOutcomeDTO.data.searchInput,
     ).toEqual({ source: "vehicle", vin: KNOWN_VIN });
-    expect(saleApi.requestedVins).toEqual([KNOWN_VIN]);
-    expect(serviceSystemApi.requestedVins).toEqual([KNOWN_VIN]);
+    expect(saleApi.requestedVinTexts).toEqual([KNOWN_VIN]);
+    expect(serviceSystemApi.requestedVinTexts).toEqual([KNOWN_VIN]);
   });
 
   it.each([
@@ -217,9 +212,9 @@ describe("SearchingDocuments", () => {
           fix: expect.any(String),
         },
       });
-      expect(saleApi.requestedVins).toEqual([]);
-      expect(serviceSystemApi.requestedVins).toEqual([]);
-      expect(reporter.problems).toEqual([]);
+      expect(saleApi.requestedVinTexts).toEqual([]);
+      expect(serviceSystemApi.requestedVinTexts).toEqual([]);
+      expect(reporter.problemErrors).toEqual([]);
     },
   );
 
@@ -279,7 +274,7 @@ describe("SearchingDocuments", () => {
         },
       },
     });
-    expect(reporter.problems).toEqual([saleApi.answerError]);
+    expect(reporter.problemErrors).toEqual([saleApi.answerError]);
   });
 
   it("serves the cache of a source system when something unforeseen goes wrong on its path", async () => {
@@ -362,7 +357,7 @@ describe("SearchingDocuments when a source system fails", () => {
         },
       },
     });
-    expect(reporter.problems).toEqual([failedServiceSystemApiFault]);
+    expect(reporter.problemErrors).toEqual([failedServiceSystemApiFault]);
   });
 
   it("counts the Sales System as failed when it does not answer within 5 seconds, answering within 5.5 seconds (scenario 3)", async () => {
@@ -396,6 +391,32 @@ describe("SearchingDocuments when a source system fails", () => {
       },
     });
   }, 10_000);
+
+  it("waits for a source system's answer through the clock, not a timer of its own (DOCVIEWER Story 8, scenario 1)", async () => {
+    const clock = new InMemoryClock(new Date(FIRST_SEARCH_TIME));
+    // a clock whose every wait is over in 50 ms: the deadline of 5 seconds passes then
+    clock.shortenedWaitMs = 50;
+    const { searchingDocuments } = createSearchingDocuments({
+      clock,
+      saleApi: new InMemorySaleApi(firstSearchClock, { [KNOWN_VIN]: [saleApiDocument] }, 1_000),
+    });
+
+    const searchDocumentsOutcomeDTO = await searchingDocuments.searchVehicleDocuments(KNOWN_VIN);
+
+    // the Sales System answers in 1 s: unavailable only where the clock's wait ended the deadline
+    expect(searchDocumentsOutcomeDTO).toEqual(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          sources: { service: expect.objectContaining({ fromCache: false }) },
+          unavailableSources: {
+            sales: expect.objectContaining({
+              message: "The Sales System did not answer within 5 seconds.",
+            }),
+          },
+        }),
+      }),
+    );
+  });
 
   it.each([
     [
@@ -446,7 +467,7 @@ describe("SearchingDocuments when a source system fails", () => {
           },
         },
       });
-      expect(reporter.problems).toHaveLength(1);
+      expect(reporter.problemErrors).toHaveLength(1);
     },
   );
 
@@ -468,7 +489,7 @@ describe("SearchingDocuments when a source system fails", () => {
         fix: expect.any(String),
       },
     });
-    expect(reporter.problems).toHaveLength(2);
+    expect(reporter.problemErrors).toHaveLength(2);
   });
 
   it("tells the reason and the source system in question, and nothing of the system's insides (scenario 7)", async () => {
@@ -561,7 +582,7 @@ describe("SearchingDocuments when a source system fails after it answered", () =
     ).toEqual(["R-201"]);
   });
 
-  it("never marks the documents of a source system that answers as from the cache, whatever is stored (scenario 3)", async () => {
+  it("never marks the documents of a source system that answers as from the cache, whatever is cached (scenario 3)", async () => {
     const { searchingDocuments, clock } = createSearchingDocuments();
     await searchingDocuments.searchVehicleDocuments(KNOWN_VIN);
     clock.currentTime = new Date("2026-11-30T10:03:00.000Z");
@@ -677,7 +698,7 @@ describe("SearchingDocuments when a source system fails after it answered", () =
       }),
     });
     // the Service System's failure, the Sales System's cache not written, the Service System's cache not read
-    expect(reporter.problems).toHaveLength(3);
+    expect(reporter.problemErrors).toHaveLength(3);
   });
 });
 
@@ -788,9 +809,11 @@ describe("SearchingDocuments when the cache cannot be read", () => {
         searchDocumentsOutcomeDTO.type === "SearchDocumentsOutcome" &&
           searchDocumentsOutcomeDTO.data.unavailableSources,
       ).toHaveProperty("service");
-      expect(reporter.problems.map((problemError) => problemError.name)).toContain(problemName);
+      expect(reporter.problemErrors.map((problemError) => problemError.name)).toContain(
+        problemName,
+      );
       expect(
-        JSON.stringify(reporter.problems.map((problemError) => problemError.message)),
+        JSON.stringify(reporter.problemErrors.map((problemError) => problemError.message)),
       ).not.toContain("not json");
     },
   );
@@ -847,13 +870,7 @@ describe("SearchingDocuments when a source system that answered then answers too
     const firstSearchPromise = searchingDocuments.searchVehicleDocuments(KNOWN_VIN);
     await jest.advanceTimersByTimeAsync(0);
     await firstSearchPromise;
-    const lateServiceSystemApi = new InMemoryServiceSystemApi(
-      firstSearchClock,
-      { [KNOWN_VIN]: [serviceSystemApiRecord] },
-      6_000,
-    );
-    serviceSystemApi.fetchVehicleRecords =
-      lateServiceSystemApi.fetchVehicleRecords.bind(lateServiceSystemApi);
+    serviceSystemApi.answerDelayMs = 6_000;
 
     const lateSearchPromise = searchingDocuments.searchVehicleDocuments(KNOWN_VIN);
     await jest.advanceTimersByTimeAsync(5_000);
@@ -903,8 +920,8 @@ describe("SearchingDocuments when searches of the same VIN come at the same time
       secondSearchPromise,
     ]);
 
-    expect(saleApi.requestedVins).toEqual([KNOWN_VIN]);
-    expect(serviceSystemApi.requestedVins).toEqual([KNOWN_VIN]);
+    expect(saleApi.requestedVinTexts).toEqual([KNOWN_VIN]);
+    expect(serviceSystemApi.requestedVinTexts).toEqual([KNOWN_VIN]);
     expect(secondSearchDTO).toEqual(firstSearchDTO);
     expect(
       secondSearchDTO.type === "SearchDocumentsOutcome" && [
@@ -936,7 +953,7 @@ describe("SearchingDocuments when searches of the same VIN come at the same time
       secondSearchPromise,
     ]);
 
-    expect(saleApi.requestedVins).toEqual([KNOWN_VIN]);
+    expect(saleApi.requestedVinTexts).toEqual([KNOWN_VIN]);
     for (const searchDTO of [firstSearchDTO, secondSearchDTO]) {
       expect(
         searchDTO.type === "SearchDocumentsOutcome" && searchDTO.data.unavailableSources,
@@ -969,7 +986,7 @@ describe("SearchingDocuments when searches of the same VIN come at the same time
     await jest.advanceTimersByTimeAsync(1_000);
     const failedSearchDTO = await failedSearchPromise;
 
-    expect(serviceSystemApi.requestedVins).toEqual([KNOWN_VIN, KNOWN_VIN]);
+    expect(serviceSystemApi.requestedVinTexts).toEqual([KNOWN_VIN, KNOWN_VIN]);
     expect(
       searchAgainDTO.type === "SearchDocumentsOutcome" && searchAgainDTO.data.sources.service,
     ).toEqual(
@@ -1004,7 +1021,7 @@ describe("SearchingDocuments when searches of the same VIN come at the same time
     const otherSearchPromise = searchingDocuments.searchVehicleDocuments("WVWZZZ1JZXW000009");
     await jest.advanceTimersByTimeAsync(0);
 
-    expect(saleApi.requestedVins).toEqual([KNOWN_VIN, "WVWZZZ1JZXW000009"]);
+    expect(saleApi.requestedVinTexts).toEqual([KNOWN_VIN, "WVWZZZ1JZXW000009"]);
     await jest.advanceTimersByTimeAsync(1_000);
     await Promise.all([firstSearchPromise, otherSearchPromise]);
   });
@@ -1048,7 +1065,7 @@ describe("SearchingDocuments when searches of the same VIN come at the same time
 
     const searchDocumentsOutcomeDTO = await searchingDocuments.searchVehicleDocuments(KNOWN_VIN);
 
-    expect(saleApi.requestedVins).toEqual([KNOWN_VIN]);
+    expect(saleApi.requestedVinTexts).toEqual([KNOWN_VIN]);
     expect(
       searchDocumentsOutcomeDTO.type === "SearchDocumentsOutcome" && [
         ...(searchDocumentsOutcomeDTO.data.sources.sales?.documents ?? []),
@@ -1058,44 +1075,20 @@ describe("SearchingDocuments when searches of the same VIN come at the same time
   });
 
   it("stops locking again once its 5 seconds are over, where each request it waited on ended before it listened", async () => {
-    const clock = new InMemoryClock(new Date(FIRST_SEARCH_TIME));
-    let lockCount = 0;
-    const sourceRequestLock: ForLockingSourceRequest = {
-      lockSourceRequest: async (requestKey) => {
-        if (!requestKey.startsWith("sales:")) {
-          return undefined;
-        }
-        lockCount += 1;
-        return {
-          holder: SourceRequestLockHolder.others,
-          requestKey,
-          requestId: `request-${lockCount}`,
-          lockedAt: clock.readCurrentTime(),
-        };
-      },
-      unlockSourceRequest: async () => undefined,
-      waitForSourceRequest: async () => {
-        clock.currentTime = new Date(clock.currentTime.getTime() + 2_000);
-        return SourceRequestEnding.missed;
-      },
-    };
-    const saleApi = new InMemorySaleApi(clock, { [KNOWN_VIN]: [saleApiDocument] });
-    const searchingDocuments = new SearchingDocuments({
-      saleApi,
-      serviceSystemApi: new InMemoryServiceSystemApi(clock, {
-        [KNOWN_VIN]: [serviceSystemApiRecord],
-      }),
-      sourceCacheRepository: new InMemorySourceCacheRepository(clock),
-      sourceRequestLock,
-      clock,
-      reporter: new InMemoryReporter(),
-      apm: new InMemoryApm(clock),
-    });
+    const { searchingDocuments, sourceRequestLock, saleApi } = createSearchingDocuments();
+    // each lock of the Sales System's request is another's, ending 2 s on before this search listens
+    sourceRequestLock.othersHeldRequestKeys.add(`sales:${KNOWN_VIN}`);
+    sourceRequestLock.isEndedBeforeWait = true;
+    sourceRequestLock.endedBeforeWaitMs = 2_000;
 
     const searchDocumentsOutcomeDTO = await searchingDocuments.searchVehicleDocuments(KNOWN_VIN);
 
-    expect(lockCount).toBe(3);
-    expect(saleApi.requestedVins).toEqual([]);
+    expect(
+      sourceRequestLock.askedLockRequestKeys.filter((askedLockRequestKey) =>
+        askedLockRequestKey.startsWith("sales:"),
+      ),
+    ).toHaveLength(3);
+    expect(saleApi.requestedVinTexts).toEqual([]);
     expect(
       searchDocumentsOutcomeDTO.type === "SearchDocumentsOutcome" &&
         searchDocumentsOutcomeDTO.data.unavailableSources,
@@ -1122,7 +1115,7 @@ describe("SearchingDocuments when searches of the same VIN come at the same time
       waitingSearchPromise,
     ]);
 
-    expect(saleApi.requestedVins).toEqual([KNOWN_VIN]);
+    expect(saleApi.requestedVinTexts).toEqual([KNOWN_VIN]);
     expect(
       firstSearchDTO.type === "SearchDocumentsOutcome" && firstSearchDTO.data.unavailableSources,
     ).toBeUndefined();
@@ -1147,14 +1140,14 @@ describe("SearchingDocuments when searches of the same VIN come at the same time
 
     const searchDocumentsOutcomeDTO = await searchingDocuments.searchVehicleDocuments(KNOWN_VIN);
 
-    expect(saleApi.requestedVins).toEqual([KNOWN_VIN]);
+    expect(saleApi.requestedVinTexts).toEqual([KNOWN_VIN]);
     expect(
       searchDocumentsOutcomeDTO.type === "SearchDocumentsOutcome" && [
         ...(searchDocumentsOutcomeDTO.data.sources.sales?.documents ?? []),
         ...(searchDocumentsOutcomeDTO.data.sources.service?.documents ?? []),
       ],
     ).toHaveLength(2);
-    expect(reporter.problems).toEqual([sourceRequestLock.waitError]);
+    expect(reporter.problemErrors).toEqual([sourceRequestLock.waitError]);
   });
 
   it("sends its own request, and reports it, when the requests on their way cannot be known", async () => {
@@ -1166,14 +1159,14 @@ describe("SearchingDocuments when searches of the same VIN come at the same time
 
     const searchDocumentsOutcomeDTO = await searchingDocuments.searchVehicleDocuments(KNOWN_VIN);
 
-    expect(saleApi.requestedVins).toEqual([KNOWN_VIN]);
+    expect(saleApi.requestedVinTexts).toEqual([KNOWN_VIN]);
     expect(
       searchDocumentsOutcomeDTO.type === "SearchDocumentsOutcome" && [
         ...(searchDocumentsOutcomeDTO.data.sources.sales?.documents ?? []),
         ...(searchDocumentsOutcomeDTO.data.sources.service?.documents ?? []),
       ],
     ).toHaveLength(2);
-    expect(reporter.problems).toEqual([
+    expect(reporter.problemErrors).toEqual([
       sourceRequestLock.answerError,
       sourceRequestLock.answerError,
     ]);
@@ -1249,7 +1242,7 @@ describe("SearchingDocuments when a source system keeps failing", () => {
     saleApi.answerError = undefined;
     const searchDocumentsOutcomeDTO = await searchingDocuments.searchVehicleDocuments(KNOWN_VIN);
 
-    expect(saleApi.requestedVins).toHaveLength(6);
+    expect(saleApi.requestedVinTexts).toHaveLength(6);
     expect(
       searchDocumentsOutcomeDTO.type === "SearchDocumentsOutcome" && searchDocumentsOutcomeDTO.data,
     ).toEqual(
@@ -1279,12 +1272,14 @@ describe("SearchingDocuments when a source system keeps failing", () => {
       await searchWithSalesFailing(searchingDocuments, saleApi);
     }
 
-    expect(reporter.problems.filter(({ name }) => name === "OpenSourceBreakerFault")).toEqual([
+    expect(reporter.problemErrors.filter(({ name }) => name === "OpenSourceBreakerFault")).toEqual([
       expect.objectContaining({ message: expect.stringContaining("Sales System") }),
     ]);
-    expect(reporter.problems.filter(({ name }) => name === "FailedSourceApiFault")).toHaveLength(5);
     expect(
-      reporter.problems.filter((problemError) => problemError instanceof CircuitBreakerFault),
+      reporter.problemErrors.filter(({ name }) => name === "FailedSourceApiFault"),
+    ).toHaveLength(5);
+    expect(
+      reporter.problemErrors.filter((problemError) => problemError instanceof CircuitBreakerFault),
     ).toEqual([
       expect.objectContaining({ message: expect.stringContaining("sales") }),
       expect.objectContaining({ message: expect.stringContaining("sales") }),
@@ -1303,7 +1298,7 @@ describe("SearchingDocuments when a source system keeps failing", () => {
     const elapsedMs = performance.now() - startedAt;
 
     expect(elapsedMs).toBeLessThan(300);
-    expect(saleApi.requestedVins).toHaveLength(5);
+    expect(saleApi.requestedVinTexts).toHaveLength(5);
     expect(
       searchDocumentsOutcomeDTO.type === "SearchDocumentsOutcome" &&
         searchDocumentsOutcomeDTO.data.unavailableSources,
@@ -1323,7 +1318,7 @@ describe("SearchingDocuments when a source system keeps failing", () => {
 
     const searchDocumentsOutcomeDTO = await searchingDocuments.searchVehicleDocuments(KNOWN_VIN);
 
-    expect(saleApi.requestedVins).toHaveLength(6);
+    expect(saleApi.requestedVinTexts).toHaveLength(6);
     expect(
       searchDocumentsOutcomeDTO.type === "SearchDocumentsOutcome" &&
         searchDocumentsOutcomeDTO.data.unavailableSources,
@@ -1345,7 +1340,7 @@ describe("SearchingDocuments when a source system keeps failing", () => {
       searchingDocuments.searchVehicleDocuments(OTHER_VIN),
     ]);
     await new Promise(setImmediate);
-    expect(saleApi.requestedVins).toEqual([...Array(5).fill(KNOWN_VIN), KNOWN_VIN, OTHER_VIN]);
+    expect(saleApi.requestedVinTexts).toEqual([...Array(5).fill(KNOWN_VIN), KNOWN_VIN, OTHER_VIN]);
     expect(trialSearchDTO.type === "SearchDocumentsOutcome" && trialSearchDTO.data).toEqual(
       expect.objectContaining({
         sources: expect.objectContaining({
@@ -1360,7 +1355,7 @@ describe("SearchingDocuments when a source system keeps failing", () => {
 
     await searchingDocuments.searchVehicleDocuments(OTHER_VIN);
 
-    expect(saleApi.requestedVins).toEqual([...Array(6).fill(KNOWN_VIN), OTHER_VIN, OTHER_VIN]);
+    expect(saleApi.requestedVinTexts).toEqual([...Array(6).fill(KNOWN_VIN), OTHER_VIN, OTHER_VIN]);
   });
 
   it("opens a source system's breaker 30 s more when its one trial request fails (scenario 3)", async () => {
@@ -1374,11 +1369,11 @@ describe("SearchingDocuments when a source system keeps failing", () => {
     advanceSearchTime(clock, 29_000);
     saleApi.answerError = undefined;
     await searchingDocuments.searchVehicleDocuments(KNOWN_VIN);
-    expect(saleApi.requestedVins).toHaveLength(6);
+    expect(saleApi.requestedVinTexts).toHaveLength(6);
 
     advanceSearchTime(clock, 1_000);
     await searchingDocuments.searchVehicleDocuments(KNOWN_VIN);
-    expect(saleApi.requestedVins).toHaveLength(7);
+    expect(saleApi.requestedVinTexts).toHaveLength(7);
   });
 
   it("opens a source system's breaker once for requests that were on their way before it opened and fail after (scenario 1)", async () => {
@@ -1391,10 +1386,10 @@ describe("SearchingDocuments when a source system keeps failing", () => {
     );
     await new Promise(setImmediate);
 
-    expect(saleApi.requestedVins).toHaveLength(10);
-    expect(reporter.problems.filter(({ name }) => name === "OpenSourceBreakerFault")).toHaveLength(
-      1,
-    );
+    expect(saleApi.requestedVinTexts).toHaveLength(10);
+    expect(
+      reporter.problemErrors.filter(({ name }) => name === "OpenSourceBreakerFault"),
+    ).toHaveLength(1);
   });
 
   it("still asks a source system that failed fewer than 5 requests in a row, answered, then failed again (scenario 4)", async () => {
@@ -1409,7 +1404,7 @@ describe("SearchingDocuments when a source system keeps failing", () => {
 
     await searchingDocuments.searchVehicleDocuments(KNOWN_VIN);
 
-    expect(saleApi.requestedVins).toHaveLength(7);
+    expect(saleApi.requestedVinTexts).toHaveLength(7);
   });
 
   it("counts no failure for a search that waited on another's request (scenario 1)", async () => {
@@ -1428,7 +1423,7 @@ describe("SearchingDocuments when a source system keeps failing", () => {
 
     await searchWithSalesFailing(searchingDocuments, saleApi);
 
-    expect(saleApi.requestedVins).toHaveLength(5);
+    expect(saleApi.requestedVinTexts).toHaveLength(5);
   });
 
   it("takes the trial only by a search that sends its request, one waiting on its VIN's request leaving it to a search of another VIN (scenario 3)", async () => {
@@ -1452,7 +1447,33 @@ describe("SearchingDocuments when a source system keeps failing", () => {
     }
     await waitingSearchPromise;
 
-    expect(saleApi.requestedVins).toEqual([...Array(5).fill(KNOWN_VIN), OTHER_VIN]);
+    expect(saleApi.requestedVinTexts).toEqual([...Array(5).fill(KNOWN_VIN), OTHER_VIN]);
+  });
+
+  it("reads its breaker before the request's lock: open, a search neither waits on another instance's request nor locks one, serving its cache (scenario 1)", async () => {
+    const { searchingDocuments, saleApi, sourceRequestLock } =
+      createSearchingDocumentsOverOneClock();
+    await searchingDocuments.searchVehicleDocuments(KNOWN_VIN);
+    for (let failedSearchCount = 0; failedSearchCount < 5; failedSearchCount += 1) {
+      await searchWithSalesFailing(searchingDocuments, saleApi);
+    }
+    sourceRequestLock.othersHeldRequestKeys.add(`sales:${KNOWN_VIN}`);
+    // a search that waited would see each request end, late, so it ends rather than lock again
+    sourceRequestLock.isEndedBeforeWait = true;
+    sourceRequestLock.endedBeforeWaitMs = 5_000;
+    const askedLockCountBefore = sourceRequestLock.askedLockRequestKeys.length;
+
+    const searchDocumentsOutcomeDTO = await searchingDocuments.searchVehicleDocuments(KNOWN_VIN);
+
+    expect(
+      sourceRequestLock.askedLockRequestKeys
+        .slice(askedLockCountBefore)
+        .filter((requestKey) => requestKey.startsWith("sales:")),
+    ).toEqual([]);
+    expect(
+      searchDocumentsOutcomeDTO.type === "SearchDocumentsOutcome" &&
+        searchDocumentsOutcomeDTO.data.sources.sales?.fromCache,
+    ).toBe(true);
   });
 });
 
@@ -1541,20 +1562,24 @@ describe("SearchingDocuments records each search and counts each source system's
 
   it("counts the searches by result, each source system's successes from itself or its cache and its failures, one its breaker blocked among them, and times each search (scenario 2)", async () => {
     const { searchingDocuments, saleApi, apm } = createSearchingDocuments();
-    /** A search whose source requests, and the breaker they count, are settled before the next. */
-    async function searchSettled(vinText: string) {
+    const searchedVinTexts = [
+      KNOWN_VIN,
+      KNOWN_VIN,
+      // 4 more failures, the 5th in a row opening the Sales System's breaker
+      OTHER_VIN,
+      OTHER_VIN,
+      OTHER_VIN,
+      OTHER_VIN,
+      KNOWN_VIN,
+      "not a VIN",
+    ];
+    for (const [searchIndex, vinText] of searchedVinTexts.entries()) {
+      // the Sales System answers the first search, and fails from the second on
+      saleApi.answerError = searchIndex === 0 ? undefined : failedSaleApiFault;
       await apm.serveInTransaction(() => searchingDocuments.searchVehicleDocuments(vinText));
+      // its source requests, and the breaker they count, settled before the next
       await new Promise(setImmediate);
     }
-    await searchSettled(KNOWN_VIN);
-    saleApi.answerError = failedSaleApiFault;
-    await searchSettled(KNOWN_VIN);
-    // 4 more failures, the 5th in a row opening the Sales System's breaker
-    for (let failedSearchCount = 0; failedSearchCount < 4; failedSearchCount += 1) {
-      await searchSettled(OTHER_VIN);
-    }
-    await searchSettled(KNOWN_VIN);
-    await searchSettled("not a VIN");
 
     expect(Object.fromEntries(apm.countByCounterKey)).toEqual({
       [InMemoryApm.formatMetricKey("search.total", { result: "answered" })]: 3,

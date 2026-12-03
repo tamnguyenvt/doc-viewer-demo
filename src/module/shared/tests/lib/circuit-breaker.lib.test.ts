@@ -1,7 +1,7 @@
 import { jest } from "@jest/globals";
-import { DomainFault } from "../../domain/models/domain.fault";
+import { FailedSourceApiFault } from "../../domain/models/adapter.fault";
 import { CircuitBreakerFault } from "../../domain/models/lib.fault";
-import { type CircuitBreaker, CircuitBreakerFactory } from "../../lib/circuit-breaker.lib";
+import { type CircuitBreaker, MemoizedCircuitBreakers } from "../../lib/circuit-breaker.lib";
 
 const FAILED_AT = new Date("2026-12-01T10:00:00.000Z");
 
@@ -33,27 +33,29 @@ const DATE_ONLY_FAKE_TIMERS = {
 /** Runs a call that fails through the breaker, answering what it raised. */
 function executeFailingCall(circuitBreaker: CircuitBreaker): Promise<unknown> {
   return circuitBreaker
-    .execute(() => Promise.reject(new DomainFault({ message: "The source failed.", fix: "…" })))
+    .execute(() =>
+      Promise.reject(new FailedSourceApiFault({ message: "The source failed.", fix: "…" })),
+    )
     .catch((executeError: unknown) => executeError);
 }
 
-describe("CircuitBreakerFactory", () => {
+describe("MemoizedCircuitBreakers", () => {
   beforeEach(() => jest.useFakeTimers(DATE_ONLY_FAKE_TIMERS));
   afterEach(() => jest.useRealTimers());
 
   it("makes one breaker for each key, held from then on", () => {
-    const circuitBreakerFactory = new CircuitBreakerFactory(CIRCUIT_BREAKER_OPTIONS);
+    const memoizedCircuitBreakers = new MemoizedCircuitBreakers(CIRCUIT_BREAKER_OPTIONS);
 
-    const salesCircuitBreaker = circuitBreakerFactory.findOrCreateCircuitBreaker("sales");
+    const salesCircuitBreaker = memoizedCircuitBreakers.findOrCreateCircuitBreaker("sales");
 
-    expect(circuitBreakerFactory.findOrCreateCircuitBreaker("sales")).toBe(salesCircuitBreaker);
-    expect(circuitBreakerFactory.findOrCreateCircuitBreaker("service")).not.toBe(
+    expect(memoizedCircuitBreakers.findOrCreateCircuitBreaker("sales")).toBe(salesCircuitBreaker);
+    expect(memoizedCircuitBreakers.findOrCreateCircuitBreaker("service")).not.toBe(
       salesCircuitBreaker,
     );
   });
 
   it("opens a breaker at its failures in a row, lets one trial through once its open time is over, holding every other call until it answers, and closes it then", async () => {
-    const circuitBreaker = new CircuitBreakerFactory(
+    const circuitBreaker = new MemoizedCircuitBreakers(
       CIRCUIT_BREAKER_OPTIONS,
     ).findOrCreateCircuitBreaker("sales");
     await executeFailingCall(circuitBreaker);
@@ -86,7 +88,7 @@ describe("CircuitBreakerFactory", () => {
   });
 
   it("refuses every call held on a trial once the trial fails", async () => {
-    const circuitBreaker = new CircuitBreakerFactory(
+    const circuitBreaker = new MemoizedCircuitBreakers(
       CIRCUIT_BREAKER_OPTIONS,
     ).findOrCreateCircuitBreaker("sales");
     await executeFailingCall(circuitBreaker);
@@ -98,16 +100,16 @@ describe("CircuitBreakerFactory", () => {
       .catch((executeError: unknown) => executeError);
     const sameTimeCallPromise = executeFailingCall(circuitBreaker);
 
-    failTrialCall(new DomainFault({ message: "The source failed its trial.", fix: "…" }));
+    failTrialCall(new FailedSourceApiFault({ message: "The source failed its trial.", fix: "…" }));
 
     expect(await trialCallPromise).toEqual(
-      new DomainFault({ message: "The source failed its trial.", fix: "…" }),
+      new FailedSourceApiFault({ message: "The source failed its trial.", fix: "…" }),
     );
     expect(await sameTimeCallPromise).toBeInstanceOf(CircuitBreakerFault);
   });
 
   it("gives a call that began before the breaker opened its answer all the same, the breaker staying open for the calls after it", async () => {
-    const circuitBreaker = new CircuitBreakerFactory(
+    const circuitBreaker = new MemoizedCircuitBreakers(
       CIRCUIT_BREAKER_OPTIONS,
     ).findOrCreateCircuitBreaker("sales");
     let answerLateCall: (answer: string) => void = () => {};
@@ -124,7 +126,7 @@ describe("CircuitBreakerFactory", () => {
   });
 
   it("opens the breaker again for a call that began before it opened, failing while it is half-open, as a trial would, its trial's answer given all the same", async () => {
-    const circuitBreaker = new CircuitBreakerFactory(
+    const circuitBreaker = new MemoizedCircuitBreakers(
       CIRCUIT_BREAKER_OPTIONS,
     ).findOrCreateCircuitBreaker("sales");
     let failLateCall: (callError: Error) => void = () => {};
@@ -139,12 +141,12 @@ describe("CircuitBreakerFactory", () => {
       () => new Promise<string>((resolve) => (answerTrialCall = resolve)),
     );
 
-    failLateCall(new DomainFault({ message: "The source failed late.", fix: "…" }));
+    failLateCall(new FailedSourceApiFault({ message: "The source failed late.", fix: "…" }));
     const lateCallError = await lateCallPromise;
     answerTrialCall("answered");
 
     expect(lateCallError).toEqual(
-      new DomainFault({ message: "The source failed late.", fix: "…" }),
+      new FailedSourceApiFault({ message: "The source failed late.", fix: "…" }),
     );
     expect(await trialCallPromise).toBe("answered");
     expect(await executeFailingCall(circuitBreaker)).toBeInstanceOf(CircuitBreakerFault);
@@ -152,7 +154,7 @@ describe("CircuitBreakerFactory", () => {
 
   it("tells onCircuitBreakerOpened each time a breaker opens", async () => {
     const openedBreakerKeys: string[] = [];
-    const circuitBreaker = new CircuitBreakerFactory(CIRCUIT_BREAKER_OPTIONS, {
+    const circuitBreaker = new MemoizedCircuitBreakers(CIRCUIT_BREAKER_OPTIONS, {
       onCircuitBreakerOpened: (breakerKey) => openedBreakerKeys.push(breakerKey),
     }).findOrCreateCircuitBreaker("sales");
 
@@ -166,10 +168,10 @@ describe("CircuitBreakerFactory", () => {
   });
 
   it("raises what the call raised as it is, a fault or not, the breaker's own refusal alone as a CircuitBreakerFault", async () => {
-    const circuitBreaker = new CircuitBreakerFactory(
+    const circuitBreaker = new MemoizedCircuitBreakers(
       CIRCUIT_BREAKER_OPTIONS,
     ).findOrCreateCircuitBreaker("sales");
-    const callFault = new DomainFault({ message: "The source failed.", fix: "…" });
+    const callFault = new FailedSourceApiFault({ message: "The source failed.", fix: "…" });
 
     const domainCallError = await circuitBreaker
       .execute(() => Promise.reject(callFault))

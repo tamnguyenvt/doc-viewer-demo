@@ -19,22 +19,10 @@ const elasticApmAgent = require("elastic-apm-node").start({
   // a request's or answer's body holds documents, which no record holds (DOCVIEWER-FR-015)
   captureBody: "off",
 });
-// what a client typed may be anything, a customer's name too: a search refused for its VIN,
-// which bears no `vin` label, has its URL kept out of its transaction, and every other its query
-elasticApmAgent.addTransactionFilter((transactionPayload) => {
-  const requestUrl = transactionPayload.context?.request?.url;
-  if (requestUrl === undefined) {
-    return transactionPayload;
-  }
-  if (transactionPayload.context.tags?.vin === undefined) {
-    delete transactionPayload.context.request.url;
-    return transactionPayload;
-  }
-  delete requestUrl.search;
-  requestUrl.raw = requestUrl.pathname;
-  requestUrl.full = requestUrl.full?.split("?")[0];
-  return transactionPayload;
-});
+// what a client typed may be anything, a customer's name too: kept out of each transaction
+elasticApmAgent.addTransactionFilter(
+  require("./search-transaction.filter.cjs").keepTypedTextOutOfSearchTransaction,
+);
 // node-redis 6, which the agent does not instrument, tells each command on a tracing channel:
 // each is a span of the request it is sent for, named by its command and key, so a search's
 // trace shows its cache read, its request lock and its cache write; a value written is never in it

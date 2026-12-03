@@ -6,3 +6,12 @@ coverage/
 .env.*
 !.env.example
 .vscode/
+
+# cherry works
+.cw/
+.sdd/
+.claude/
+.deepeval/
+learning/
+CLAUDE.md
+.mcp.json

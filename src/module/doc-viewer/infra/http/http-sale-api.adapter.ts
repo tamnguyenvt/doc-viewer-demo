@@ -62,19 +62,19 @@ export class HttpSaleApi implements ForFetchingSaleApi {
     this.requestTimeoutMs = requestTimeoutMs;
   }
 
-  async fetchVehicleDocuments(vin: string): Promise<RawSourceDocument[]> {
+  async fetchVehicleDocuments(vinText: string): Promise<RawSourceDocument[]> {
     const saleApiResponse = await fetch(
-      new URL(`vehicles/${encodeURIComponent(vin)}/documents`, this.#saleApiUrl),
+      new URL(`vehicles/${encodeURIComponent(vinText)}/documents`, this.#saleApiUrl),
       { signal: AbortSignal.timeout(this.requestTimeoutMs) },
-    ).catch((cause: unknown) => {
+    ).catch((fetchError: unknown) => {
       throw new FailedSourceApiFault({
         message:
           // the abort is a DOMException, an Error of another realm under some runners
-          (cause as { name?: unknown } | undefined)?.name === "TimeoutError"
+          (fetchError as { name?: unknown } | undefined)?.name === "TimeoutError"
             ? `The Sales API did not answer within its timeout of ${this.requestTimeoutMs} ms.`
             : "The Sales API could not be reached.",
         fix: SALE_API_FIX,
-        cause,
+        cause: fetchError,
       });
     });
     if (!saleApiResponse.ok) {

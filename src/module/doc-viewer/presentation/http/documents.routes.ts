@@ -23,7 +23,7 @@ const searchDocumentsRoute = createRoute({
   responses: {
     200: {
       description:
-        "Every document of the vehicle, grouped by source system in sources, each group's fromCache telling it comes from that source system's stored copy; a source system that yields nothing is named in unavailableSources, with the reason.",
+        "Every document of the vehicle, grouped by source system in sources, each group's fromCache telling it comes from that source system's cache; a source system that yields nothing is named in unavailableSources, with the reason.",
       content: {
         "application/json": {
           schema: DocViewerDTOs.SearchDocumentsOutcome.shape.data,
@@ -37,6 +37,16 @@ const searchDocumentsRoute = createRoute({
         "application/json": {
           schema: FaultDTOs.Fault.shape.data,
           examples: SEARCH_DOCUMENTS_EXAMPLES_BY_STATUS["400"],
+        },
+      },
+    },
+    404: {
+      description:
+        "The path names no search: the VIN is empty or holds a /, or the path is none the service answers.",
+      content: {
+        "application/json": {
+          schema: FaultDTOs.Fault.shape.data,
+          examples: SEARCH_DOCUMENTS_EXAMPLES_BY_STATUS["404"],
         },
       },
     },
@@ -81,6 +91,17 @@ export function createDocumentsRoutes(
     }
     return context.json(searchAnswerDTO.data, 400);
   });
+  // every path the service does not answer, a VIN empty or holding a / among them, is told so with its reason
+  documentsApp.notFound((context) =>
+    context.json(
+      FaultDTOs.Fault.of({
+        name: "PathNotFoundFault",
+        message: "No search answers at this path.",
+        fix: "Search a vehicle's documents at /vehicles/<its 17-character VIN>/documents.",
+      }).data,
+      404,
+    ),
+  );
   // the published contract of the search, generated from the schemas above (DOCVIEWER-FR-017)
   documentsApp.doc31("/openapi.json", {
     openapi: "3.1.0",

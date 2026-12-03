@@ -30,14 +30,14 @@ export class SourceDocumentFactory {
         fix: "Check what the source system answers, and what is written to the cache of its last answers.",
       });
     }
-    const { metadata, content } = rawSourceDocumentParseResult.data;
+    const { metadata: rawMetadata, content: rawContent } = rawSourceDocumentParseResult.data;
     return SourceDocument.of({
-      metadata: new SourceDocumentMetadata({
-        ...metadata,
+      metadata: SourceDocumentMetadata.of({
+        ...rawMetadata,
         source: sourceSystem,
-        fetchedAt: new Date(metadata.fetchedAt),
+        fetchedAt: new Date(rawMetadata.fetchedAt),
       }),
-      content: contentClassBySourceSystemName[sourceSystem.name].of(content),
+      content: contentClassBySourceSystemName[sourceSystem.name].of(rawContent),
     });
   }
 }

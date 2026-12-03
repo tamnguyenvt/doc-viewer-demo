@@ -1,5 +1,9 @@
 import { dto, FaultDTOs, groupByType, z } from "../../../../shared/app/port/in/index";
 
+/** The name of each source system the Document Viewer knows, by which the answer keys its groups and its unavailable source systems: a source system added here is added to every place of the answer. */
+export const SourceSystemNameSchema = z.enum(["sales", "service"]);
+type SourceSystemName = z.infer<typeof SourceSystemNameSchema>;
+
 /** A document's content as the Sales System gives it. */
 const SaleDocumentContentFields = z.object({
   documentId: z.string(),
@@ -20,7 +24,7 @@ const ServiceRecordContentFields = z.object({
 
 /** What every document carries: the source system holding it, its id, type and title there, when it was fetched from there, and a link to open it there. */
 const SourceDocumentMetadataFields = z.object({
-  source: z.enum(["sales", "service"]),
+  source: SourceSystemNameSchema,
   id: z.string(),
   type: z.string(),
   title: z.string(),
@@ -49,15 +53,23 @@ const SearchDocumentsOutcomeSchema = dto(
       source: z.literal("vehicle"),
       vin: z.string(),
     }),
-    sources: z.object({
-      sales: SourceDocumentsFields.optional(),
-      service: SourceDocumentsFields.optional(),
-    }),
+    sources: z.object(
+      Object.fromEntries(
+        SourceSystemNameSchema.options.map((sourceSystemName) => [
+          sourceSystemName,
+          SourceDocumentsFields.optional(),
+        ]),
+      ) as Record<SourceSystemName, z.ZodOptional<typeof SourceDocumentsFields>>,
+    ),
     unavailableSources: z
-      .object({
-        sales: FaultDTOs.Fault.shape.data.optional(),
-        service: FaultDTOs.Fault.shape.data.optional(),
-      })
+      .object(
+        Object.fromEntries(
+          SourceSystemNameSchema.options.map((sourceSystemName) => [
+            sourceSystemName,
+            FaultDTOs.Fault.shape.data.optional(),
+          ]),
+        ) as Record<SourceSystemName, z.ZodOptional<typeof FaultDTOs.Fault.shape.data>>,
+      )
       .optional(),
   }),
 );

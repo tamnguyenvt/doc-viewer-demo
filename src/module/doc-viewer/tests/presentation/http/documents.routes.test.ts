@@ -5,7 +5,11 @@ import { type ServerType, serve } from "@hono/node-server";
 import { createSaleDocumentsRoutes } from "../../../../mock-sales/module";
 import { createServiceRecordsRoutes } from "../../../../mock-service-system/module";
 import { InMemoryReporter } from "../../../../shared/infra";
-import { DocViewerDTOs, FaultDTOs } from "../../../app/port/in/searching-documents.port";
+import {
+  DocViewerDTOs,
+  FaultDTOs,
+  SourceSystemNameSchema,
+} from "../../../app/port/in/searching-documents.port";
 import { FailedSourceApiFault } from "../../../app/port/out/fetching-sale-api.port";
 import { SearchingDocuments } from "../../../app/searching-documents.use-case";
 import { SourceSystem } from "../../../domain/models/source-document/source-system.value-object";
@@ -312,11 +316,17 @@ describe("GET /openapi.json, the published contract of the search (DOCVIEWER Sto
         description: expect.stringContaining("17"),
       }),
     ]);
-    expect(Object.keys(searchOperation.responses).sort()).toEqual(["200", "400", "500", "503"]);
+    expect(Object.keys(searchOperation.responses).sort()).toEqual([
+      "200",
+      "400",
+      "404",
+      "500",
+      "503",
+    ]);
     expect(
       Object.keys(searchOperation.responses["200"].content["application/json"].schema.properties),
     ).toEqual(["searchInput", "sources", "unavailableSources"]);
-    for (const errorStatus of ["400", "500", "503"]) {
+    for (const errorStatus of ["400", "404", "500", "503"]) {
       expect(
         Object.keys(
           searchOperation.responses[errorStatus].content["application/json"].schema.properties,
@@ -338,6 +348,7 @@ describe("GET /openapi.json, the published contract of the search (DOCVIEWER Sto
         "salesDidNotAnswerInTime",
       ],
       "400": ["invalidVin"],
+      "404": ["pathNotFound"],
       "503": ["noSourceYieldsDocuments"],
       "500": ["internalFault"],
     });
@@ -353,6 +364,30 @@ describe("GET /openapi.json, the published contract of the search (DOCVIEWER Sto
         expect(responseSchema.parse(responseExample.value)).toEqual(responseExample.value);
       }
     }
+  });
+
+  it("keys the answer's groups and unavailable source systems by the source system names, named in one place (DOCVIEWER Story 8, scenario 3)", async () => {
+    const documentsApp = await createDocumentsApp();
+
+    const response = await documentsApp.request("/openapi.json");
+
+    const openApiDocument = await response.json();
+    const outcomeSchema =
+      openApiDocument.paths["/vehicles/{vin}/documents"].get.responses["200"].content[
+        "application/json"
+      ].schema;
+    const sourceSystemNames = SourceSystemNameSchema.options;
+    expect(Object.keys(outcomeSchema.properties.sources.properties)).toEqual(sourceSystemNames);
+    expect(Object.keys(outcomeSchema.properties.unavailableSources.properties)).toEqual(
+      sourceSystemNames,
+    );
+    for (const sourceSystemName of sourceSystemNames) {
+      expect(
+        outcomeSchema.properties.sources.properties[sourceSystemName].properties.documents.items
+          .properties.metadata.properties.source.enum,
+      ).toEqual(sourceSystemNames);
+    }
+    expect([SourceSystem.SALES.name, SourceSystem.SERVICE.name]).toEqual(sourceSystemNames);
   });
 
   const readmeText = readFileSync(join(import.meta.dirname, "../../../../../../README.md"), "utf8");
@@ -376,6 +411,7 @@ describe("GET /openapi.json, the published contract of the search (DOCVIEWER Sto
       { saleMockBehaviour: { behaviour: "slow", delayMs: 5_200 } },
     ],
     ["400", "invalidVin", {}],
+    ["404", "pathNotFound", {}],
     [
       "503",
       "noSourceYieldsDocuments",
@@ -441,6 +477,25 @@ describe("GET /openapi.json, the published contract of the search (DOCVIEWER Sto
       ].examples.salesServedFromCache.value,
     );
   });
+
+  it.each(["/vehicles//documents", "/vehicles/1HGCM8263/3A004352/documents", "/documents"])(
+    "answers %s, a path that names no search, 404 with its reason as the contract's example",
+    async (requestPath) => {
+      const documentsApp = await createDocumentsApp();
+      const openApiDocument: OpenApiDocument = await (
+        await documentsApp.request("/openapi.json")
+      ).json();
+
+      const response = await documentsApp.request(requestPath);
+
+      expect(response.status).toBe(404);
+      expect(await response.json()).toEqual(
+        openApiDocument.paths["/vehicles/{vin}/documents"].get.responses["404"].content[
+          "application/json"
+        ].examples.pathNotFound.value,
+      );
+    },
+  );
 
   it("names in the README the example of the contract that no request can bring about on purpose", () => {
     expect(readmeText).toContain("### No example: `internalFault`");

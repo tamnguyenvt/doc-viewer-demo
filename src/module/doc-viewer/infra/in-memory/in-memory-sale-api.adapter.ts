@@ -4,14 +4,15 @@ import type { ForReadingClock } from "../../app/port/out/reading-clock.port";
 import { mapSaleApiDocument, type RawSaleApiDocument } from "../http/http-sale-api.adapter";
 
 export class InMemorySaleApi implements ForFetchingSaleApi {
-  readonly requestedVins: string[] = [];
+  readonly requestedVinTexts: string[] = [];
   readonly requestTimeoutMs = 30_000;
   /** Raised in place of an answer, once the delay has passed, while it is set. */
   answerError: Error | undefined;
+  /** How long it waits before it answers, or raises `answerError`. */
+  answerDelayMs: number;
 
   readonly #clock: ForReadingClock;
   readonly #saleApiDocumentsByVin: Record<string, RawSaleApiDocument[]>;
-  readonly #answerDelayMs: number;
 
   /** Stamps each document with the time the clock reads when it answers, as the Sales API's adapter does. */
   constructor(
@@ -21,17 +22,17 @@ export class InMemorySaleApi implements ForFetchingSaleApi {
   ) {
     this.#clock = clock;
     this.#saleApiDocumentsByVin = saleApiDocumentsByVin;
-    this.#answerDelayMs = answerDelayMs;
+    this.answerDelayMs = answerDelayMs;
   }
 
-  async fetchVehicleDocuments(vin: string): Promise<RawSourceDocument[]> {
-    this.requestedVins.push(vin);
-    await new Promise((resolve) => setTimeout(resolve, this.#answerDelayMs));
+  async fetchVehicleDocuments(vinText: string): Promise<RawSourceDocument[]> {
+    this.requestedVinTexts.push(vinText);
+    await new Promise((resolve) => setTimeout(resolve, this.answerDelayMs));
     if (this.answerError) {
       throw this.answerError;
     }
     const fetchedAt = this.#clock.readCurrentTime();
-    return (this.#saleApiDocumentsByVin[vin] ?? []).map((rawSaleApiDocument) =>
+    return (this.#saleApiDocumentsByVin[vinText] ?? []).map((rawSaleApiDocument) =>
       mapSaleApiDocument(rawSaleApiDocument, fetchedAt),
     );
   }

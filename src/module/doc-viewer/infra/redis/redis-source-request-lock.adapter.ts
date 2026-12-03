@@ -67,7 +67,7 @@ export class RedisSourceRequestLock implements ForLockingSourceRequest {
           value: Math.min(Date.now() + SOURCE_REQUEST_LOCK_LIFETIME_MS, expiresAt.getTime()),
         },
       })
-      .catch((cause: unknown) => {
+      .catch((lockError: unknown) => {
         // a SET that timed out on this side may still have locked the key: freed, its waiters told
         // it failed, without the search waiting for it; refused too, the lock expires within 10 s
         this.#redisClient
@@ -79,7 +79,7 @@ export class RedisSourceRequestLock implements ForLockingSourceRequest {
         throw new FailedSourceRequestLockFault({
           message: "Redis did not lock a request to a source system.",
           fix: SOURCE_REQUEST_LOCK_FIX,
-          cause,
+          cause: lockError,
         });
       });
     if (heldLockText === null) {
@@ -98,12 +98,12 @@ export class RedisSourceRequestLock implements ForLockingSourceRequest {
               String(Math.min(Date.now() + SOURCE_REQUEST_LOCK_LIFETIME_MS, expiresAt.getTime())),
             ],
           })
-          .catch((cause: unknown) => {
+          .catch((renewalError: unknown) => {
             this.#reporter.reportProblem(
               new FailedSourceRequestLockFault({
                 message: "Redis did not renew the lock of a request to a source system.",
                 fix: SOURCE_REQUEST_LOCK_FIX,
-                cause,
+                cause: renewalError,
               }),
             );
           });
@@ -154,12 +154,12 @@ export class RedisSourceRequestLock implements ForLockingSourceRequest {
         keys: [lockKey],
         arguments: [requestId, JSON.stringify({ requestId, isAnswered })],
       })
-      .catch((cause: unknown) => {
+      .catch((unlockError: unknown) => {
         throw new FailedSourceRequestLockFault({
           message:
             "Redis did not free the lock of a request to a source system, nor tell the searches waiting on it that it ended.",
           fix: SOURCE_REQUEST_LOCK_FIX,
-          cause,
+          cause: unlockError,
         });
       });
   }
@@ -210,11 +210,11 @@ export class RedisSourceRequestLock implements ForLockingSourceRequest {
         return heardSourceRequestEnding ?? SourceRequestEnding.missed;
       }
       return await sourceRequestEndingPromise;
-    } catch (cause) {
+    } catch (waitError) {
       throw new FailedSourceRequestLockFault({
         message: "Redis did not tell how a request to a source system ended.",
         fix: SOURCE_REQUEST_LOCK_FIX,
-        cause,
+        cause: waitError,
       });
     } finally {
       clearTimeout(waitDeadlineTimer);

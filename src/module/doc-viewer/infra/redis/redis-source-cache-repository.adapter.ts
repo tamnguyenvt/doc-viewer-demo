@@ -9,7 +9,7 @@ const SOURCE_CACHE_STORE_FIX = "Check that Redis runs at the address REDIS_URL n
 /** The commands of a Redis client this repository sends, and whether it is connected, whatever modules the client was created with. */
 type RedisCacheClient = Pick<RedisClientType, "get" | "set" | "isReady">;
 
-/** Each source system's documents for a VIN as JSON under `cache:<source>:<vin>`, each `{ metadata, fromCache, content }`, expiring at the time it is given (NOTE-004). */
+/** Each source system's documents for a VIN as JSON under `cache:<source>:<vin>`, each `{ metadata, content }`, expiring at the time it is given (NOTE-004). */
 export class RedisSourceCacheRepository implements ForManagingSourceDocumentCache {
   readonly #redisClient: RedisCacheClient;
 
@@ -30,11 +30,11 @@ export class RedisSourceCacheRepository implements ForManagingSourceDocumentCach
       .set(`cache:${sourceSystem.name}:${vin.value}`, JSON.stringify(sourceDocuments), {
         expiration: { type: "PXAT", value: expiresAt.getTime() },
       })
-      .catch((cause: unknown) => {
+      .catch((setError: unknown) => {
         throw new FailedSourceCacheStoreFault({
           message: `Redis did not store the cache of the ${sourceSystem.title}.`,
           fix: SOURCE_CACHE_STORE_FIX,
-          cause,
+          cause: setError,
         });
       });
   }
@@ -47,11 +47,11 @@ export class RedisSourceCacheRepository implements ForManagingSourceDocumentCach
     }
     const sourceCacheText = await this.#redisClient
       .get(`cache:${sourceSystem.name}:${vin.value}`)
-      .catch((cause: unknown) => {
+      .catch((getError: unknown) => {
         throw new FailedSourceCacheStoreFault({
           message: `Redis did not give the cache of the ${sourceSystem.title}.`,
           fix: SOURCE_CACHE_STORE_FIX,
-          cause,
+          cause: getError,
         });
       });
     if (sourceCacheText === null) {

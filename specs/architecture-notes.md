@@ -13,12 +13,12 @@ None.
 
 When the client cancels a search, Doc Viewer Service does not abort the requests already
 sent to the source systems. Each runs until it answers or times out, and an
-answer is stored as a copy as usual. A search of the same VIN while that
+answer is cached as usual. A search of the same VIN while that
 request is on its way waits for it; a later one asks the source systems again,
-and the stored copy is used only when a source fails ([DOCVIEWER-FR-014](spec-doc-viewer.md#docviewer-fr-014)).
+and the cache is used only when a source fails ([DOCVIEWER-FR-014](spec-doc-viewer.md#docviewer-fr-014)).
 
-**Why**: the work already sent is not wasted, and the stored copy is kept
-fresh, without serving a copy that may be out of date while the source is up.
+**Why**: the work already sent is not wasted, and the cache is kept
+fresh, without serving a cache that may be out of date while the source is up.
 
 ### NOTE-002: Breaker states
 
@@ -27,10 +27,13 @@ From [DOCVIEWER Story 7](spec-doc-viewer.md#docviewer-story-7---rest-a-source-sy
 cockatiel's (`circuitBreaker(handleAll, { halfOpenAfter, breaker: new
 ConsecutiveBreaker(n) })`, `cockatiel` 3.2, whose half-open already holds
 other calls on the trial as 4.x's `halfOpenSampling` would). It is made by the lib's
-`CircuitBreakerFactory` the first time a source's key is asked for
-(`findOrCreateCircuitBreaker`), with `SourceBreakerPolicy`'s numbers. A search only calls
+`MemoizedCircuitBreakers` the first time a source's key is asked for
+(`findOrCreateCircuitBreaker`), with `SourceBreakerPolicy`'s numbers. A search reads
+the breaker first, by `throwIfOpen()`, before the request's own lock
+(NOTE-009): open, it neither waits on another instance's request nor holds a
+lock whose waiters it would tell a request failed unsent. It then calls
 `sourceCircuitBreaker.execute(...)` around the request it sends, after it holds
-the request's own lock (NOTE-009), and reads the breaker nowhere else:
+that lock, and reads the breaker nowhere else:
 
 - **Closed**: the source is called. 5 requests in a row fail → **open**.
 - **Open**: the source is not called for 30 s; `execute` raises at once, and
@@ -43,6 +46,14 @@ the request's own lock (NOTE-009), and reads the breaker nowhere else:
   send one more request — the user's call, for the simpler logic. Answered → closed; failed → open 30 s more, for this instance
   alone (NOTE-003). A search waiting on its VIN's request
   calls nothing, so the trial is left to a search that sends one.
+  A call held on the trial holds its request's lock while it waits: refused as
+  the trial fails, it sends nothing and frees the lock as failed
+  (`#unlockSourceRequest(heldSourceRequestLock, false)`), so a search of
+  another instance waiting on that lock is told the source failed and serves
+  its cache or names it unavailable, though its own breaker is closed and the
+  source was not asked — the user's call, known and accepted
+  ([DOCVIEWER-FR-026](spec-doc-viewer.md#docviewer-fr-026)); telling the waiters "not sent", for them to lock again,
+  would need a third ending on the lock port and both its adapters.
 
 A request counts by how it ends, not by the 5 s a search waits for it: it
 fails when its source fails, answers with what cannot be read, or is dropped at
@@ -119,6 +130,20 @@ examples are named on each answer rather than set on the zod schemas, whose
 could not name; `internalFault` keeps its example in the contract with no
 command.
 
+### NOTE-013: The answer names each source system in one place, and waits through the clock
+
+From [DOCVIEWER Story 8](spec-doc-viewer.md#docviewer-story-8---keep-the-code-to-the-projects-guides-priority-p3). `SourceSystemNameSchema` of `app/port/in/doc-viewer.dto.ts`
+names every source system the answer knows; a document's `metadata.source`,
+the keys of `sources` and those of `unavailableSources` are built from its
+options, so a source system added there is added to every place of the answer
+and of the contract. The domain's `SourceSystem` keeps its own names, as the
+DTO file imports no domain. The use case waits for a source system's deadline
+through `ForReadingClock.waitForDuration`, cancelled by an `AbortSignal` once the answer
+is in, never by a timer of its own.
+
+**Why**: the user's calls — one place for the names in the contract, which
+`/openapi.json` shows unchanged; time reached only through the clock port.
+
 ## 4. Data Stores
 
 ### NOTE-004: Redis keys and channels
@@ -134,7 +159,7 @@ message for a subscriber that came late.
 
 ### NOTE-008: A cache is written without waiting, and read only when its source fails
 
-From [DOCVIEWER Story 3](spec-doc-viewer.md#docviewer-story-3---serve-the-last-known-documents-of-a-failed-source-priority-p2). Each answer a source gives is written to `cache:<source>:<vin>`
+From [DOCVIEWER Story 3](spec-doc-viewer.md#docviewer-story-3---serve-the-last-known-documents-of-a-failed-source-system-priority-p2). Each answer a source gives is written to `cache:<source>:<vin>`
 without the search waiting for it, even when it came after the 5 seconds a
 search waits; a cache is read only when that source fails. Its documents are read
 again by `SourceDocumentFactory`, with the `fetchedAt` of the answer, its
@@ -208,7 +233,7 @@ None.
 
 ### NOTE-005: Each search is a transaction of the APM agent, and is counted
 
-From [DOCVIEWER Story 4](spec-doc-viewer.md#docviewer-story-4---see-how-each-search-and-each-source-fared-priority-p3). The Elastic APM agent, `elastic-apm-node` 4.19.0 pinned,
+From [DOCVIEWER Story 4](spec-doc-viewer.md#docviewer-story-4---see-how-each-search-and-each-source-system-fared-priority-p3). The Elastic APM agent, `elastic-apm-node` 4.19.0 pinned,
 is started before the service by `pnpm start:doc-viewer`'s `--require` of
 `start-elastic-apm.script.cjs`. It keeps a transaction for each request,
 current through AsyncLocalStorage, and adds its `traceparent` to each request

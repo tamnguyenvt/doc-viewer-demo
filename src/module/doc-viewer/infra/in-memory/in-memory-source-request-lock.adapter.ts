@@ -4,7 +4,7 @@ import {
   SourceRequestEnding,
   SourceRequestLockHolder,
 } from "../../app/port/out/locking-source-request.port";
-import type { ForReadingClock } from "../../app/port/out/reading-clock.port";
+import type { InMemoryClock } from "./in-memory-clock.adapter";
 
 export class InMemorySourceRequestLock implements ForLockingSourceRequest {
   /** Raised in place of locking, while it is set. */
@@ -13,6 +13,12 @@ export class InMemorySourceRequestLock implements ForLockingSourceRequest {
   waitError: Error | undefined;
   /** While set, the request waited on ends, its lock freed, before the waiting search listens. */
   isEndedBeforeWait = false;
+  /** How long each wait lasts on the clock before it ends so, while `isEndedBeforeWait` is set. */
+  endedBeforeWaitMs = 0;
+  /** Each lock of these request keys is found held by another search's request, a new one each time. */
+  readonly othersHeldRequestKeys = new Set<string>();
+  /** The request key of each lock asked for, in order. */
+  readonly askedLockRequestKeys: string[] = [];
 
   readonly #heldLockByRequestKey = new Map<
     string,
@@ -22,10 +28,10 @@ export class InMemorySourceRequestLock implements ForLockingSourceRequest {
     string,
     ((sourceRequestEnding: SourceRequestEnding) => void)[]
   >();
-  readonly #clock: ForReadingClock;
+  readonly #clock: InMemoryClock;
 
   /** Expires each lock by the clock, as Redis does by its own. */
-  constructor(clock: ForReadingClock) {
+  constructor(clock: InMemoryClock) {
     this.#clock = clock;
   }
 
@@ -34,6 +40,15 @@ export class InMemorySourceRequestLock implements ForLockingSourceRequest {
   ): ReturnType<ForLockingSourceRequest["lockSourceRequest"]> {
     if (this.answerError) {
       throw this.answerError;
+    }
+    this.askedLockRequestKeys.push(requestKey);
+    if (this.othersHeldRequestKeys.has(requestKey)) {
+      return {
+        holder: SourceRequestLockHolder.others,
+        requestKey,
+        requestId: randomUUID(),
+        lockedAt: this.#clock.readCurrentTime(),
+      };
     }
     const heldLock = this.#heldLockByRequestKey.get(requestKey);
     if (heldLock !== undefined && this.#clock.readCurrentTime() < heldLock.expiresAt) {
@@ -73,6 +88,9 @@ export class InMemorySourceRequestLock implements ForLockingSourceRequest {
       throw this.waitError;
     }
     if (this.isEndedBeforeWait) {
+      this.#clock.currentTime = new Date(
+        this.#clock.currentTime.getTime() + this.endedBeforeWaitMs,
+      );
       this.#heldLockByRequestKey.delete(requestKey);
     }
     // a lock no longer this request's is a request that ended before the search listened

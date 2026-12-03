@@ -1,9 +1,9 @@
 import type { ForReportingProgress } from "../../app/port/out/reporting-progress.port";
 
 export class InMemoryReporter implements ForReportingProgress {
-  readonly problems: Error[] = [];
+  readonly problemErrors: Error[] = [];
 
   reportProblem(problemError: Error): void {
-    this.problems.push(problemError);
+    this.problemErrors.push(problemError);
   }
 }

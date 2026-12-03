@@ -200,7 +200,7 @@ describe("RedisSourceRequestLock", () => {
     await jest.advanceTimersByTimeAsync(5_000);
     redisClient.eval = answeringEval;
 
-    expect(reporter.problems.map((problemError) => problemError.message)).toEqual([
+    expect(reporter.problemErrors.map((problemError) => problemError.message)).toEqual([
       "Redis did not renew the lock of a request to a source system.",
     ]);
     if (myLock?.holder === SourceRequestLockHolder.me) {

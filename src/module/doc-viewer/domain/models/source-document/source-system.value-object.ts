@@ -9,6 +9,13 @@ export class SourceSystem {
     readonly title: string,
   ) {}
 
+  /** The source system of that name; none where no source system has it. */
+  static of(sourceSystemName: string): SourceSystem | undefined {
+    return [SourceSystem.SALES, SourceSystem.SERVICE].find(
+      (sourceSystem) => sourceSystem.name === sourceSystemName,
+    );
+  }
+
   toJSON(): string {
     return this.name;
   }

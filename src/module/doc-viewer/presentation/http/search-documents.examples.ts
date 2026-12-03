@@ -120,7 +120,7 @@ export const SEARCH_DOCUMENTS_EXAMPLES_BY_STATUS = {
     },
     salesServedFromCache: {
       summary:
-        "The Sales System failed: its documents come from its stored copy, fromCache true, each with the time it was fetched; possibly out of date.",
+        "The Sales System failed: its documents come from its cache, fromCache true, each with the time it was fetched; possibly out of date.",
       value: {
         searchInput: {
           source: "vehicle",
@@ -210,7 +210,7 @@ export const SEARCH_DOCUMENTS_EXAMPLES_BY_STATUS = {
     },
     salesCouldNotBeFetched: {
       summary:
-        "The Sales System failed and nothing of it is stored: the Service System's documents, the Sales System named unavailable with the reason.",
+        "The Sales System failed and nothing of it is cached: the Service System's documents, the Sales System named unavailable with the reason.",
       value: {
         searchInput: {
           source: "vehicle",
@@ -251,7 +251,7 @@ export const SEARCH_DOCUMENTS_EXAMPLES_BY_STATUS = {
     },
     salesDidNotAnswerInTime: {
       summary:
-        "The Sales System did not answer within 5 seconds and nothing of it is stored: the Service System's documents, the Sales System named unavailable with the reason.",
+        "The Sales System did not answer within 5 seconds and nothing of it is cached: the Service System's documents, the Sales System named unavailable with the reason.",
       value: {
         searchInput: {
           source: "vehicle",
@@ -302,9 +302,20 @@ export const SEARCH_DOCUMENTS_EXAMPLES_BY_STATUS = {
       },
     },
   },
+  "404": {
+    pathNotFound: {
+      summary:
+        "The path names no search: the VIN is empty or holds a /, or the path is none the service answers.",
+      value: {
+        name: "PathNotFoundFault",
+        message: "No search answers at this path.",
+        fix: "Search a vehicle's documents at /vehicles/<its 17-character VIN>/documents.",
+      },
+    },
+  },
   "503": {
     noSourceYieldsDocuments: {
-      summary: "Neither source system answered and neither has a stored copy.",
+      summary: "Neither source system answered and neither has a cache.",
       value: {
         name: "UnavailableSourcesFault",
         message:
@@ -327,6 +338,7 @@ export const SEARCH_DOCUMENTS_EXAMPLES_BY_STATUS = {
 } satisfies {
   "200": Record<string, SearchDocumentsExample<DocViewerDTOs.SearchDocumentsOutcome["data"]>>;
   "400": Record<string, SearchDocumentsExample<FaultDTOs.Fault["data"]>>;
+  "404": Record<string, SearchDocumentsExample<FaultDTOs.Fault["data"]>>;
   "503": Record<string, SearchDocumentsExample<FaultDTOs.Fault["data"]>>;
   "500": Record<string, SearchDocumentsExample<FaultDTOs.Fault["data"]>>;
 };

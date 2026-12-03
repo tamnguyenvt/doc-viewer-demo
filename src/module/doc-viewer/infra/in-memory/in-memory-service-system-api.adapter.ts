@@ -7,14 +7,15 @@ import {
 } from "../http/http-service-system-api.adapter";
 
 export class InMemoryServiceSystemApi implements ForFetchingServiceSystemApi {
-  readonly requestedVins: string[] = [];
+  readonly requestedVinTexts: string[] = [];
   readonly requestTimeoutMs = 30_000;
   /** Raised in place of an answer, once the delay has passed, while it is set. */
   answerError: Error | undefined;
+  /** How long it waits before it answers, or raises `answerError`. */
+  answerDelayMs: number;
 
   readonly #clock: ForReadingClock;
   readonly #serviceSystemApiRecordsByVin: Record<string, RawServiceSystemApiRecord[]>;
-  readonly #answerDelayMs: number;
 
   /** Stamps each record with the time the clock reads when it answers, as the Service System API's adapter does. */
   constructor(
@@ -24,17 +25,17 @@ export class InMemoryServiceSystemApi implements ForFetchingServiceSystemApi {
   ) {
     this.#clock = clock;
     this.#serviceSystemApiRecordsByVin = serviceSystemApiRecordsByVin;
-    this.#answerDelayMs = answerDelayMs;
+    this.answerDelayMs = answerDelayMs;
   }
 
-  async fetchVehicleRecords(vin: string): Promise<RawSourceDocument[]> {
-    this.requestedVins.push(vin);
-    await new Promise((resolve) => setTimeout(resolve, this.#answerDelayMs));
+  async fetchVehicleRecords(vinText: string): Promise<RawSourceDocument[]> {
+    this.requestedVinTexts.push(vinText);
+    await new Promise((resolve) => setTimeout(resolve, this.answerDelayMs));
     if (this.answerError) {
       throw this.answerError;
     }
     const fetchedAt = this.#clock.readCurrentTime();
-    return (this.#serviceSystemApiRecordsByVin[vin] ?? []).map((rawServiceSystemApiRecord) =>
+    return (this.#serviceSystemApiRecordsByVin[vinText] ?? []).map((rawServiceSystemApiRecord) =>
       mapServiceSystemApiRecord(rawServiceSystemApiRecord, fetchedAt),
     );
   }

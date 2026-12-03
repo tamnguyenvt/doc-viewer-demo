@@ -1,46 +1,28 @@
 {
   "files": {
     "src/module/doc-viewer/app/port/in/doc-viewer.dto.ts": {
-      "hash": "53b650f5f94c90bbf747e5c5a16d4921fe98cb80cfadff090d7ffba74c69565e",
+      "hash": "e5ba8ad581f3c7332fb0afdb98362f17fef5a7ec724d194301444f3062ce3982",
       "assessed": "2026-12-03",
       "good": true,
       "findings": []
     },
     "src/module/doc-viewer/app/port/in/searching-documents.port.ts": {
-      "hash": "c4c524c8eb92e3ae58b4b9b9d0d90b5bda39dbde657566abc50631019b6fd086",
+      "hash": "e96756cee8bdfb93a89729a2dd7d6aa4e8326a99ba405b2e1547cd3206ff0f27",
       "assessed": "2026-12-03",
       "good": true,
       "findings": []
     },
     "src/module/doc-viewer/app/port/out/fetching-sale-api.port.ts": {
-      "hash": "afee1440b278cd8476dc754fc9cf453e13404d633c23791923717fe6eb7ecde3",
+      "hash": "c1d1c2eadc8cd23d9f9e1fc832bd5a2f6738615f4cbac03b21490cd06568bb0a",
       "assessed": "2026-12-03",
-      "good": false,
-      "findings": [
-        {
-          "rule": "name-like-the-files-before-it",
-          "line": 12,
-          "says": "A VIN as text is named vin here, vinText in every other file",
-          "id": "febca677d8fcc6a4552a9d0053e8f7996a70d19ed84f741fef7a63dce1aa8c48",
-          "status": "agreed",
-          "reason": "Planned in DOCVIEWER Story 8, accepted by the user"
-        }
-      ]
+      "good": true,
+      "findings": []
     },
     "src/module/doc-viewer/app/port/out/fetching-service-system-api.port.ts": {
-      "hash": "06033d995fb947c1b8173709557ef39453f2c1cd2a8574c70f9964911b6c5ff4",
+      "hash": "3dd97dd5b7d435adf677ab335d9340bafada404b02019b9525f775efea2b5542",
       "assessed": "2026-12-03",
-      "good": false,
-      "findings": [
-        {
-          "rule": "name-like-the-files-before-it",
-          "line": 12,
-          "says": "A VIN as text is named vin here, vinText in every other file",
-          "id": "d242b0c1b5b20f429b55858620ef8a167c5db5667cd9026a371d87761b657abd",
-          "status": "agreed",
-          "reason": "Planned in DOCVIEWER Story 8, accepted by the user"
-        }
-      ]
+      "good": true,
+      "findings": []
     },
     "src/module/doc-viewer/app/port/out/fetching-source-api.port.ts": {
       "hash": "d71fa580ed64969a947b1755d55c3580e3240bec674eb3ecc72c2e66e0a24101",
@@ -61,7 +43,7 @@
       "findings": []
     },
     "src/module/doc-viewer/app/port/out/reading-clock.port.ts": {
-      "hash": "fd2861426dbf5b4209e2b2397804cc0d9323afe9cabbf96dd4421c8d178bbef1",
+      "hash": "d64798ccf23049c3ebfd8e333f3f1dc88131092ef1629cc20767bb9a4a8c5be1",
       "assessed": "2026-12-03",
       "good": true,
       "findings": []
@@ -73,30 +55,13 @@
       "findings": []
     },
     "src/module/doc-viewer/app/searching-documents.use-case.ts": {
-      "hash": "dfecd791ccaa7326b001e658ba4e2acbfb404c55690b3a8d559d1c351e5de125",
+      "hash": "38e74fee2ed4ca180a3eb4d6cb7ee836058bc9b17d352d6b8242c917def23279",
       "assessed": "2026-12-03",
-      "good": false,
-      "findings": [
-        {
-          "rule": "hexagonal-architecture",
-          "line": 342,
-          "says": "The use case calls setTimeout straight from the hexagon; time is reached through ForReadingClock",
-          "id": "36d8ea830fbc28d56fdb39d5a65956aba3aea195354cbaec1e2968dd7fe82e4e",
-          "status": "agreed",
-          "reason": "Planned in DOCVIEWER Story 8, accepted by the user"
-        },
-        {
-          "rule": "name-like-the-files-before-it",
-          "line": 53,
-          "says": "A VIN as text is named vin here, vinText in every other file",
-          "id": "0e4c95c624c9d1578db3d7035510933811f0502c7a905cdec23005bf2756dc9f",
-          "status": "agreed",
-          "reason": "Planned in DOCVIEWER Story 8, accepted by the user"
-        }
-      ]
+      "good": true,
+      "findings": []
     },
     "src/module/doc-viewer/domain/models/caching-source/caching-source-policy.value-object.ts": {
-      "hash": "6a3624e7699b4280b51006719c809aa25fc1e16fe1462dff020f4be5e228f185",
+      "hash": "23b14b9b31b8b98d2b6adad3752d59b2108807fa6fbf57b6c8ec3dbff6976289",
       "assessed": "2026-12-03",
       "good": true,
       "findings": []
@@ -108,7 +73,7 @@
       "findings": []
     },
     "src/module/doc-viewer/domain/models/fetching-source/fetching-source-policy.value-object.ts": {
-      "hash": "9bf329a7f4920d0be6c442741c39381c720af129aa76ff5e8fa36f7062cd6d9f",
+      "hash": "7744a82d862c5264db9425159753321e3226de3ecb58ed77bd6cb477b1116b82",
       "assessed": "2026-12-03",
       "good": true,
       "findings": []
@@ -150,25 +115,16 @@
       "findings": []
     },
     "src/module/doc-viewer/domain/models/source-document/source-document-metadata.value-object.ts": {
-      "hash": "f85d1f97dc5234d8e6f59ab88f8b98456ed1423b10682f9a03212be9865d6654",
+      "hash": "78701eef09be461d34dc527cc9ab630418af2d4899d67e7dcffe190e10f2eb30",
       "assessed": "2026-12-03",
       "good": true,
       "findings": []
     },
     "src/module/doc-viewer/domain/models/source-document/source-document.factory.ts": {
-      "hash": "7db6e1482fc662514c69e45141d50b5f0d1f6bf045e3cd5da799d1af5f58e9d5",
+      "hash": "390ce4bc76949c01a9ceeea89befe680457b5ff9d83b8325a84297540d8af2e0",
       "assessed": "2026-12-03",
-      "good": false,
-      "findings": [
-        {
-          "rule": "no-single-word-naming",
-          "line": 33,
-          "says": "metadata and content hold unchecked raw values, while metadata also names the checked model built from it; rawMetadata and rawContent",
-          "id": "985da60cf7926863883d1c80814b10f9f76d0134d2bb454314103410348ee97b",
-          "status": "agreed",
-          "reason": "Planned in DOCVIEWER Story 8, accepted by the user"
-        }
-      ]
+      "good": true,
+      "findings": []
     },
     "src/module/doc-viewer/domain/models/source-document/source-document.ts": {
       "hash": "887c835066b7f3e22b86709900db47b74fa3eda4f1863ab237af555e10b33a9a",
@@ -177,7 +133,7 @@
       "findings": []
     },
     "src/module/doc-viewer/domain/models/source-document/source-system.value-object.ts": {
-      "hash": "1d7634b8b9b856a7ad287c3090ee25624eac72d23f9eb21910c61a740e6d135f",
+      "hash": "f1a6a0f4a97c443715be7ebbd4c28a99a4b5340c31f6186b6ecb2dd43a7ad14a",
       "assessed": "2026-12-03",
       "good": true,
       "findings": []
@@ -201,50 +157,16 @@
       "findings": []
     },
     "src/module/doc-viewer/infra/http/http-sale-api.adapter.ts": {
-      "hash": "bbb36c4bc6d3f89eeecd65f7be6ecfecdc846d0140e122869db62d4b1b068def",
+      "hash": "6024baf6c4cccecd36e018d794d25284ec9aa6af9f130b8f0b7b4e876b53c667",
       "assessed": "2026-12-03",
-      "good": false,
-      "findings": [
-        {
-          "rule": "name-like-the-files-before-it",
-          "line": 65,
-          "says": "A VIN as text is named vin here, vinText in every other file",
-          "id": "9ac4902250b7e1b8aa4f462382d9fc7faef64b0b0734fbae3661a1fe404d9eef",
-          "status": "agreed",
-          "reason": "Planned in DOCVIEWER Story 8, accepted by the user"
-        },
-        {
-          "rule": "no-single-word-naming",
-          "line": 69,
-          "says": "cause holds the fetch's error; a single word with no type, as fetchError",
-          "id": "7de925d4bbcbee6e263055e040b7d6415022f5258bac5aff14f11303b8487e3f",
-          "status": "agreed",
-          "reason": "Planned in DOCVIEWER Story 8, accepted by the user"
-        }
-      ]
+      "good": true,
+      "findings": []
     },
     "src/module/doc-viewer/infra/http/http-service-system-api.adapter.ts": {
-      "hash": "5550e1f3d34d8c89e2cfb7a72d1d43f395ec55f1653cf3ad6d29671288c3e3f6",
+      "hash": "ada242c12a93dc4f8c6d960dc7a78d2194d239d3b7628566e9e2e55e61d5ec49",
       "assessed": "2026-12-03",
-      "good": false,
-      "findings": [
-        {
-          "rule": "name-like-the-files-before-it",
-          "line": 68,
-          "says": "A VIN as text is named vin here, vinText in every other file",
-          "id": "fb1d3419c419d31c0dfd9c753ef8360675187cd7f4b96b1293799d75b649f6fc",
-          "status": "agreed",
-          "reason": "Planned in DOCVIEWER Story 8, accepted by the user"
-        },
-        {
-          "rule": "no-single-word-naming",
-          "line": 72,
-          "says": "cause holds the fetch's error; a single word with no type, as fetchError",
-          "id": "6763cf5ce1f18536bcc36e93479d0fd961a7707ac237728b5345683a38acd8ec",
-          "status": "agreed",
-          "reason": "Planned in DOCVIEWER Story 8, accepted by the user"
-        }
-      ]
+      "good": true,
+      "findings": []
     },
     "src/module/doc-viewer/infra/in-memory/in-memory-apm.adapter.ts": {
       "hash": "a6dcc476eb9bdf0c8cab9672088d40b2c117e4d612bd15392a21323260482c3a",
@@ -253,40 +175,22 @@
       "findings": []
     },
     "src/module/doc-viewer/infra/in-memory/in-memory-clock.adapter.ts": {
-      "hash": "77b00d20c3557b14e8508c3c019630182905b31f4771556467602c6555997cd6",
+      "hash": "5f2bbb59b54c40597db9721350b350b772a5eb0623f20d557ad8cbe953bf6238",
       "assessed": "2026-12-03",
       "good": true,
       "findings": []
     },
     "src/module/doc-viewer/infra/in-memory/in-memory-sale-api.adapter.ts": {
-      "hash": "6e0699f1acd9e6282819d34af3a2ddc7cc2ac1eba9796b6f7946ab6e32ab2cf1",
+      "hash": "a7867d36e760065a62faefd372c66e37f02e617d6a270031f6e58d374c7b3c78",
       "assessed": "2026-12-03",
-      "good": false,
-      "findings": [
-        {
-          "rule": "name-like-the-files-before-it",
-          "line": 27,
-          "says": "A VIN as text is named vin here, vinText in every other file",
-          "id": "0c5efe7197066b7ad44e495695f0de90da84328bd56a1f506b053de2cc36eb90",
-          "status": "agreed",
-          "reason": "Planned in DOCVIEWER Story 8, accepted by the user"
-        }
-      ]
+      "good": true,
+      "findings": []
     },
     "src/module/doc-viewer/infra/in-memory/in-memory-service-system-api.adapter.ts": {
-      "hash": "e8374ea4dfb41f75d81a7e202761155eb011426fd091451575d9aebd444d7022",
+      "hash": "2e5bee26afbca2a78be9bec780738a14fb6a41fa9ab2aa477df2010640752cd3",
       "assessed": "2026-12-03",
-      "good": false,
-      "findings": [
-        {
-          "rule": "name-like-the-files-before-it",
-          "line": 30,
-          "says": "A VIN as text is named vin here, vinText in every other file",
-          "id": "e46e4557649e9473e8fbde8d3ce2c91c3a40c90697b9a3214a862c855883bf95",
-          "status": "agreed",
-          "reason": "Planned in DOCVIEWER Story 8, accepted by the user"
-        }
-      ]
+      "good": true,
+      "findings": []
     },
     "src/module/doc-viewer/infra/in-memory/in-memory-source-cache-repository.adapter.ts": {
       "hash": "b2ee2dba83c0a42ecd5f2a3189abdb6d5807ed033921b1572ed7e2d4e9f25d9d",
@@ -295,75 +199,25 @@
       "findings": []
     },
     "src/module/doc-viewer/infra/in-memory/in-memory-source-request-lock.adapter.ts": {
-      "hash": "fe3ebc2e2d7350889cb839ae3e49558440e394b6c785915e14ddbae2ff068461",
+      "hash": "2b4de2400ad5ab296bdda41b7b8095856986e8911af7e106a7aec733b2430b72",
       "assessed": "2026-12-03",
       "good": true,
       "findings": []
     },
     "src/module/doc-viewer/infra/redis/redis-source-cache-repository.adapter.ts": {
-      "hash": "aca2d8491da9be77e0f00c89885dac1707bf8099b1bec7aa99e14d4c1fe11530",
+      "hash": "88c1b18e4ddce1bf0e0c2f5973c9bf86583c3a74cb6fe5c11fd1022e524d1814",
       "assessed": "2026-12-03",
-      "good": false,
-      "findings": [
-        {
-          "rule": "no-single-word-naming",
-          "line": 33,
-          "says": "cause holds Redis's error; a single word with no type, as setError",
-          "id": "02ebbdaa5ead830ad674f3dbbeb95612ab59ef3471ef14f538052c57ea151283",
-          "status": "agreed",
-          "reason": "Planned in DOCVIEWER Story 8, accepted by the user"
-        },
-        {
-          "rule": "no-single-word-naming",
-          "line": 50,
-          "says": "cause holds Redis's error; a single word with no type, as getError",
-          "id": "adb7e5695d813ce1a638b94cc03b9c9f0efa27f3db06a2bc8e7d9757401e561f",
-          "status": "agreed",
-          "reason": "Planned in DOCVIEWER Story 8, accepted by the user"
-        }
-      ]
+      "good": true,
+      "findings": []
     },
     "src/module/doc-viewer/infra/redis/redis-source-request-lock.adapter.ts": {
-      "hash": "3197d61b529c2a5a5993791a9dd705c68d589bc09d12c98bc0813d42110e0f99",
+      "hash": "355aa971b32c8de59fa958690d94ef7af38b1b2312698278aeb80a33d899987e",
       "assessed": "2026-12-03",
-      "good": false,
-      "findings": [
-        {
-          "rule": "no-single-word-naming",
-          "line": 70,
-          "says": "cause holds Redis's error; a single word with no type, as lockError",
-          "id": "199975b5b1fd11e2bbac8d163ba8d247fa6c14cb3a10850f2e5e7579eb2f8835",
-          "status": "agreed",
-          "reason": "Planned in DOCVIEWER Story 8, accepted by the user"
-        },
-        {
-          "rule": "no-single-word-naming",
-          "line": 101,
-          "says": "cause holds Redis's error; a single word with no type, as renewalError",
-          "id": "3ec6040ecabee3e9f01fb4375b045696fd9095edc72748690bc6f8a74511f885",
-          "status": "agreed",
-          "reason": "Planned in DOCVIEWER Story 8, accepted by the user"
-        },
-        {
-          "rule": "no-single-word-naming",
-          "line": 157,
-          "says": "cause holds Redis's error; a single word with no type, as unlockError",
-          "id": "7ef5f9791f0d62eb28b64b942442b6dbbe48608894d550db8014df92bfd1d527",
-          "status": "agreed",
-          "reason": "Planned in DOCVIEWER Story 8, accepted by the user"
-        },
-        {
-          "rule": "no-single-word-naming",
-          "line": 213,
-          "says": "cause holds Redis's error; a single word with no type, as waitError",
-          "id": "b7776e2963f69de1883abd07e487a83d306b9fa326e52359e42c417014da239c",
-          "status": "agreed",
-          "reason": "Planned in DOCVIEWER Story 8, accepted by the user"
-        }
-      ]
+      "good": true,
+      "findings": []
     },
     "src/module/doc-viewer/infra/system-clock.adapter.ts": {
-      "hash": "9081937bc176ed72fb2213ee340177dc1ab5e5a717c3246f3418cb48b505089e",
+      "hash": "f131538b5b8b933849cc27672ae7b751f63dda0aba792ceee01039b7dc7dbeac",
       "assessed": "2026-12-03",
       "good": true,
       "findings": []
@@ -393,7 +247,7 @@
       "findings": []
     },
     "src/module/doc-viewer/tests/app/searching-documents.use-case.test.ts": {
-      "hash": "e2d8c4a117ffec0c50c379d3331ad45537f2cfb4b77a411856bc28327d8d2541",
+      "hash": "91a47c10523cd4cd74c8b03a6c2bb3ee0d0e662a066dc86fe31a05ba1d02b94f",
       "assessed": "2026-12-03",
       "good": true,
       "findings": []
@@ -411,13 +265,13 @@
       "findings": []
     },
     "src/module/doc-viewer/tests/infra/redis-source-request-lock.adapter.test.ts": {
-      "hash": "d1cb09c77f6a54def1734e4d358213efe326ed098b50db3cb2794e73dc92cac8",
+      "hash": "18a368e94e71ed9d25e0fce7c303d2e5c4b12c3d4ebe23b73a058d5cab395b7c",
       "assessed": "2026-12-03",
       "good": true,
       "findings": []
     },
     "src/module/doc-viewer/tests/presentation/http/documents.routes.test.ts": {
-      "hash": "c1ed869cf855e7bb47c8647b26dafb1fffecadab7586ac6a369eae3dd264bb35",
+      "hash": "07b6d826b0b530edbe7234ea731344ad2c7539add5d233eef6082f598b6dbb7b",
       "assessed": "2026-12-03",
       "good": true,
       "findings": []
@@ -489,34 +343,16 @@
       "findings": []
     },
     "src/module/shared/infra/in-memory/in-memory-reporter.adapter.ts": {
-      "hash": "ad9d9b9187a5b34d8e85d2d1535800b8cecbd88959ffdfd3ad51b7e115979d04",
+      "hash": "2f0675cf7095bf57539de9ab903bd832174ef97d4f0e8e6f7e08c2fdd44d53d6",
       "assessed": "2026-12-03",
-      "good": false,
-      "findings": [
-        {
-          "rule": "no-single-word-naming",
-          "line": 4,
-          "says": "problems holds an Error[]; its type is missing from the name, as problemErrors",
-          "id": "e2bf0a04179f4573b63d951f632e0466dee889dbeb12c741c43eba7721748611",
-          "status": "agreed",
-          "reason": "Planned in DOCVIEWER Story 8, accepted by the user"
-        }
-      ]
+      "good": true,
+      "findings": []
     },
     "src/module/shared/lib/circuit-breaker.lib.ts": {
-      "hash": "038b9b65dcd9b02c8212e3f9c406308232ccec896876d8e88f389d4b8231c64b",
+      "hash": "bb2a950bbb33e3db0ec3f9362d60291f1ba8f89627672c6dadae0f2d39e8e84a",
       "assessed": "2026-12-03",
-      "good": false,
-      "findings": [
-        {
-          "rule": "hexagonal-naming",
-          "line": 58,
-          "says": "CircuitBreakerFactory takes the Factory role, kept for a domain model's factory with a static create; this class is constructed and holds state (MemoizedCircuitBreakers)",
-          "id": "0d6cfeaf7a744f2c4c482a335fbed200625b47b82e01849fcbc53c3228180644",
-          "status": "agreed",
-          "reason": "Planned in DOCVIEWER Story 8, accepted by the user"
-        }
-      ]
+      "good": true,
+      "findings": []
     },
     "src/module/shared/lib/validator.lib.ts": {
       "hash": "8b54e8bc63a09adf9609dee270b888efeb2718697147a2f7dd9eb7070008d33b",
@@ -525,22 +361,13 @@
       "findings": []
     },
     "src/module/shared/module.ts": {
-      "hash": "dd1b834e109b00d948c4936fe7b10a8a7b1e05b81eb9f41253c0b5c86da66c70",
+      "hash": "4ca60474d95df9195b9449749ffc5b9b061f6875141c433eb609b8451d9abd62",
       "assessed": "2026-12-03",
-      "good": false,
-      "findings": [
-        {
-          "rule": "hexagonal-naming",
-          "line": 2,
-          "says": "The kernel's module.ts exports FaultDTOs as a type alone, and neither z, dto nor groupByType, which the guide says it exports too",
-          "id": "7aa263108252148c96b772804fa7b9b62fa8d7200f2661dd637b11c08db7922e",
-          "status": "agreed",
-          "reason": "Planned in DOCVIEWER Story 8, accepted by the user"
-        }
-      ]
+      "good": true,
+      "findings": []
     },
     "src/module/shared/tests/lib/circuit-breaker.lib.test.ts": {
-      "hash": "0fdb491183334bc6e19ea1f1eb55ef4a2c3f9010be7165fb647cdf06bd065aa4",
+      "hash": "b1ccd3a665eeef2b0ca15fbead0ad0bc2ab90ac8a88bee0bde2dfc525b2b28bd",
       "assessed": "2026-12-03",
       "good": true,
       "findings": []

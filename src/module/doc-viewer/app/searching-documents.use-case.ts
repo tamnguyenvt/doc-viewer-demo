@@ -1,4 +1,4 @@
-import { type CircuitBreaker, CircuitBreakerFactory } from "../../shared/lib/circuit-breaker.lib";
+import { type CircuitBreaker, MemoizedCircuitBreakers } from "../../shared/lib/circuit-breaker.lib";
 import { ApplicationService, type FaultDTOs, type ForReportingProgress } from "../../shared/module";
 import { CachingSourcePolicy } from "../domain/models/caching-source/caching-source-policy.value-object";
 import {
@@ -40,8 +40,8 @@ import type { ForRecordingApm } from "./port/out/recording-apm.port";
 
 /** How a source system fared in a search: its documents, fetched now or, `fromCache`, from its cache, or why it yields none. */
 type SourceSystemAnswer =
-  | { sourceSystem: SourceSystem; sourceAnswer: SourceDocument[]; fromCache: boolean }
-  | { sourceSystem: SourceSystem; faultAnswer: UnavailableSourceFault };
+  | { sourceSystem: SourceSystem; sourceDocuments: SourceDocument[]; fromCache: boolean }
+  | { sourceSystem: SourceSystem; unavailableSourceFault: UnavailableSourceFault };
 
 /** A source system a search asks: how it is asked, how long its API is given to answer a request, how its answers are cached, this instance's circuit breaker of it, and the adapter's fetch of a VIN's documents, each as every source system's document is handed over. */
 type SourceFetcher = {
@@ -50,7 +50,7 @@ type SourceFetcher = {
   requestTimeoutMs: number;
   cachePolicy: CachingSourcePolicy;
   sourceCircuitBreaker: CircuitBreaker;
-  fetch: (vin: string) => Promise<RawSourceDocument[]>;
+  fetch: (vinText: string) => Promise<RawSourceDocument[]>;
 };
 
 export class SearchingDocuments extends ApplicationService implements SearchingDocumentsUseCase {
@@ -61,7 +61,7 @@ export class SearchingDocuments extends ApplicationService implements SearchingD
   readonly #clock: ForReadingClock;
   readonly #apm: ForRecordingApm;
   /** This instance's circuit breaker of each source system, made the first time it is asked for, its state and trial its own alone. */
-  readonly #sourceCircuitBreakerFactory: CircuitBreakerFactory;
+  readonly #sourceMemoizedCircuitBreakers: MemoizedCircuitBreakers;
 
   constructor({
     saleApi,
@@ -88,12 +88,10 @@ export class SearchingDocuments extends ApplicationService implements SearchingD
     this.#clock = clock;
     this.#apm = apm;
     // each source's breaker is this instance's alone, reported once as it opens
-    this.#sourceCircuitBreakerFactory = new CircuitBreakerFactory(new SourceBreakerPolicy(), {
+    this.#sourceMemoizedCircuitBreakers = new MemoizedCircuitBreakers(new SourceBreakerPolicy(), {
       onCircuitBreakerOpened: (sourceKey) => {
-        // the source system whose breaker opened, among those a search asks
-        const openedSourceSystem = this.#prepareSources().find(
-          ({ sourceSystem }) => sourceSystem.name === sourceKey,
-        )?.sourceSystem;
+        // the source system whose breaker opened, by its name
+        const openedSourceSystem = SourceSystem.of(sourceKey);
         if (openedSourceSystem === undefined) {
           return;
         }
@@ -115,7 +113,7 @@ export class SearchingDocuments extends ApplicationService implements SearchingD
         fetchPolicy: new FetchingSourcePolicy(),
         requestTimeoutMs: this.#saleApi.requestTimeoutMs,
         cachePolicy: new CachingSourcePolicy(),
-        sourceCircuitBreaker: this.#sourceCircuitBreakerFactory.findOrCreateCircuitBreaker(
+        sourceCircuitBreaker: this.#sourceMemoizedCircuitBreakers.findOrCreateCircuitBreaker(
           SourceSystem.SALES.name,
         ),
         fetch: this.#saleApi.fetchVehicleDocuments.bind(this.#saleApi),
@@ -125,7 +123,7 @@ export class SearchingDocuments extends ApplicationService implements SearchingD
         fetchPolicy: new FetchingSourcePolicy(),
         requestTimeoutMs: this.#serviceSystemApi.requestTimeoutMs,
         cachePolicy: new CachingSourcePolicy(),
-        sourceCircuitBreaker: this.#sourceCircuitBreakerFactory.findOrCreateCircuitBreaker(
+        sourceCircuitBreaker: this.#sourceMemoizedCircuitBreakers.findOrCreateCircuitBreaker(
           SourceSystem.SERVICE.name,
         ),
         fetch: this.#serviceSystemApi.fetchVehicleRecords.bind(this.#serviceSystemApi),
@@ -158,10 +156,10 @@ export class SearchingDocuments extends ApplicationService implements SearchingD
         // each source system's outcome counted: from its origin; failed, then from its cache; or failed
         for (const sourceSystemAnswer of sourceSystemAnswers) {
           const { sourceSystem } = sourceSystemAnswer;
-          if ("faultAnswer" in sourceSystemAnswer || sourceSystemAnswer.fromCache) {
+          if ("unavailableSourceFault" in sourceSystemAnswer || sourceSystemAnswer.fromCache) {
             this.#apm.addToCounter(FailedSourceMetric.of(sourceSystem));
           }
-          if ("sourceAnswer" in sourceSystemAnswer) {
+          if ("sourceDocuments" in sourceSystemAnswer) {
             this.#apm.addToCounter(
               sourceSystemAnswer.fromCache
                 ? SourceFromCacheMetric.of(sourceSystem)
@@ -169,22 +167,25 @@ export class SearchingDocuments extends ApplicationService implements SearchingD
             );
           }
         }
-        const faultAnswers = sourceSystemAnswers.filter(
-          (sourceSystemAnswer) => "faultAnswer" in sourceSystemAnswer,
+        const unavailableSourceSystemAnswers = sourceSystemAnswers.filter(
+          (sourceSystemAnswer) => "unavailableSourceFault" in sourceSystemAnswer,
         );
-        const goodAnswers = sourceSystemAnswers.filter(
-          (sourceSystemAnswer) => "sourceAnswer" in sourceSystemAnswer,
+        const answeredSourceSystemAnswers = sourceSystemAnswers.filter(
+          (sourceSystemAnswer) => "sourceDocuments" in sourceSystemAnswer,
         );
-        if (goodAnswers.length === 0) {
+        if (answeredSourceSystemAnswers.length === 0) {
           throw new UnavailableSourcesFault({
-            message: `None of the source systems yields documents for this VIN: ${faultAnswers
+            message: `None of the source systems yields documents for this VIN: ${unavailableSourceSystemAnswers
               .map(({ sourceSystem }) => `the ${sourceSystem.title}`)
               .join(", ")}.`,
             fix: "Try again in a moment; if it keeps failing, tell whoever runs the Document Viewer.",
             internal: false,
           });
         }
-        searchResult = faultAnswers.length === 0 ? SearchResult.ANSWERED : SearchResult.PARTIAL;
+        searchResult =
+          unavailableSourceSystemAnswers.length === 0
+            ? SearchResult.ANSWERED
+            : SearchResult.PARTIAL;
         return this.#searchDocumentsOutcomeDTOOf(vin, sourceSystemAnswers);
       } catch (searchError) {
         if (searchError instanceof InvalidVinFault) {
@@ -204,9 +205,10 @@ export class SearchingDocuments extends ApplicationService implements SearchingD
   async #fetchSourceDocuments(vin: Vin, sourceFetcher: SourceFetcher): Promise<SourceDocument[]> {
     const { sourceSystem, fetchPolicy, cachePolicy, fetch, sourceCircuitBreaker } = sourceFetcher;
     // a search locks again only until the time it waits for the source system is over (DOCVIEWER-FR-009)
-    const searchDeadlineAt = new Date(
-      this.#clock.readCurrentTime().getTime() + fetchPolicy.answerDeadlineMs,
-    );
+    const searchDeadlineAt = fetchPolicy.answerDeadlineOf(this.#clock.readCurrentTime());
+    // this instance's breaker is read before the lock: open, the search neither waits on another
+    // instance's request nor holds a lock that would tell its waiters a request failed unsent
+    sourceCircuitBreaker.throwIfOpen();
     let heldSourceRequestLock = await this.#lockSourceRequest(vin, sourceFetcher);
     while (heldSourceRequestLock?.holder === SourceRequestLockHolder.others) {
       let sourceRequestEnding: SourceRequestEnding | undefined;
@@ -214,7 +216,7 @@ export class SearchingDocuments extends ApplicationService implements SearchingD
         // the deadline counts from when the request was sent, not from when this search came
         sourceRequestEnding = await this.#sourceRequestLock.waitForSourceRequest(
           heldSourceRequestLock,
-          new Date(heldSourceRequestLock.lockedAt.getTime() + fetchPolicy.answerDeadlineMs),
+          fetchPolicy.answerDeadlineOf(heldSourceRequestLock.lockedAt),
         );
       } catch (waitError) {
         if (!(waitError instanceof FailedSourceRequestLockFault)) {
@@ -279,7 +281,7 @@ export class SearchingDocuments extends ApplicationService implements SearchingD
       .storeSourceCache(
         { sourceSystem, vin, sourceDocuments },
         // counted from the fetch, not the write, so no cache is served past its lifetime
-        new Date(fetchedAt.getTime() + cachePolicy.cacheLifetimeMs),
+        cachePolicy.cacheExpiryOf(fetchedAt),
       )
       // the searches waiting read the cache, so they are told it is answered only once it is written
       .then(
@@ -327,33 +329,30 @@ export class SearchingDocuments extends ApplicationService implements SearchingD
       );
   }
 
-  /** The source system's documents as `sourceAnswer` — fetched now, else its cache — or why it yields none as `faultAnswer`: it failed, answered with what cannot be read, or not within the deadline, whose late answer is then ignored, or could not be fetched for any other fault, which only the internal log tells apart; its outcome counted by the search (DOCVIEWER-FR-016). */
+  /** The source system's documents as `sourceDocuments` — fetched now, else its cache — or why it yields none as `unavailableSourceFault`: it failed, answered with what cannot be read, or not within the deadline, whose late answer is then ignored, or could not be fetched for any other fault, which only the internal log tells apart; its outcome counted by the search (DOCVIEWER-FR-016). */
   async #awaitSourceAnswer(
     vin: Vin,
     sourceFetcher: SourceFetcher,
     sourceDocumentsPromise: Promise<SourceDocument[]>,
   ): Promise<SourceSystemAnswer> {
     const { sourceSystem, fetchPolicy } = sourceFetcher;
-    let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
+    // ends the wait for the deadline once the source system's answer is in
+    const deadlineAbortController = new AbortController();
     try {
       const originSourceDocuments = await Promise.race([
         sourceDocumentsPromise,
-        new Promise<never>((_resolve, reject) => {
-          deadlineTimer = setTimeout(
-            () =>
-              reject(
-                new LateSourceAnswerFault({
-                  message: `The ${sourceSystem.title} did not answer within ${fetchPolicy.answerDeadlineMs / 1_000} seconds.`,
-                  fix: `Check why the ${sourceSystem.title} is slow to answer.`,
-                }),
-              ),
-            fetchPolicy.answerDeadlineMs,
-          );
-        }),
+        this.#clock
+          .waitForDuration(fetchPolicy.answerDeadlineMs, deadlineAbortController.signal)
+          .then(() => {
+            throw new LateSourceAnswerFault({
+              message: `The ${sourceSystem.title} did not answer within ${fetchPolicy.answerDeadlineMs / 1_000} seconds.`,
+              fix: `Check why the ${sourceSystem.title} is slow to answer.`,
+            });
+          }),
       ]);
       return {
         sourceSystem,
-        sourceAnswer: originSourceDocuments,
+        sourceDocuments: originSourceDocuments,
         fromCache: false,
       };
     } catch (sourceError) {
@@ -369,20 +368,20 @@ export class SearchingDocuments extends ApplicationService implements SearchingD
       if (cachedSourceDocuments !== undefined) {
         return {
           sourceSystem,
-          sourceAnswer: cachedSourceDocuments,
+          sourceDocuments: cachedSourceDocuments,
           fromCache: true,
         };
       }
       return {
         sourceSystem,
-        faultAnswer: new UnavailableSourceFault({
+        unavailableSourceFault: new UnavailableSourceFault({
           message: `The ${sourceSystem.title} ${unavailableReasonText}.`,
           fix: "Try again in a moment; the other source system's documents are still listed.",
           internal: false,
         }),
       };
     } finally {
-      clearTimeout(deadlineTimer);
+      deadlineAbortController.abort();
     }
   }
 
@@ -418,20 +417,20 @@ export class SearchingDocuments extends ApplicationService implements SearchingD
     vin: Vin,
     sourceSystemAnswers: readonly SourceSystemAnswer[],
   ): DocViewerDTOs.SearchDocumentsOutcome {
-    const goodAnswers = sourceSystemAnswers.flatMap((sourceSystemAnswer) =>
-      "sourceAnswer" in sourceSystemAnswer ? [sourceSystemAnswer] : [],
+    const answeredSourceSystemAnswers = sourceSystemAnswers.flatMap((sourceSystemAnswer) =>
+      "sourceDocuments" in sourceSystemAnswer ? [sourceSystemAnswer] : [],
     );
-    const faultAnswers = sourceSystemAnswers.flatMap((sourceSystemAnswer) =>
-      "faultAnswer" in sourceSystemAnswer ? [sourceSystemAnswer] : [],
+    const unavailableSourceSystemAnswers = sourceSystemAnswers.flatMap((sourceSystemAnswer) =>
+      "unavailableSourceFault" in sourceSystemAnswer ? [sourceSystemAnswer] : [],
     );
     return DocViewerDTOs.SearchDocumentsOutcome.of({
       searchInput: { source: "vehicle", vin: vin.value },
       sources: Object.fromEntries(
-        goodAnswers.map(({ sourceSystem, sourceAnswer, fromCache }) => [
+        answeredSourceSystemAnswers.map(({ sourceSystem, sourceDocuments, fromCache }) => [
           sourceSystem.name,
           {
             fromCache,
-            documents: sourceAnswer.map((sourceDocument) => ({
+            documents: sourceDocuments.map((sourceDocument) => ({
               metadata: {
                 source: sourceDocument.metadata.source.name,
                 id: sourceDocument.metadata.id,
@@ -445,14 +444,14 @@ export class SearchingDocuments extends ApplicationService implements SearchingD
           },
         ]),
       ),
-      ...(faultAnswers.length > 0 && {
+      ...(unavailableSourceSystemAnswers.length > 0 && {
         unavailableSources: Object.fromEntries(
-          faultAnswers.map(({ sourceSystem, faultAnswer }) => [
+          unavailableSourceSystemAnswers.map(({ sourceSystem, unavailableSourceFault }) => [
             sourceSystem.name,
             {
-              name: faultAnswer.name,
-              message: faultAnswer.message,
-              fix: faultAnswer.fix,
+              name: unavailableSourceFault.name,
+              message: unavailableSourceFault.message,
+              fix: unavailableSourceFault.fix,
             },
           ]),
         ),

@@ -30,7 +30,7 @@ export class SourceFromOriginMetric extends CounterSourceMetric {
   }
 }
 
-/** A source system yielding documents in a search from its stored copy, once its request failed, counted as a success from its cache (DOCVIEWER-FR-016). */
+/** A source system yielding documents in a search from its cache, once its request failed, counted as a success from its cache (DOCVIEWER-FR-016). */
 export class SourceFromCacheMetric extends CounterSourceMetric {
   readonly metricName = "source.success.total";
 

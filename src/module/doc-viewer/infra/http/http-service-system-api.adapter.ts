@@ -65,19 +65,19 @@ export class HttpServiceSystemApi implements ForFetchingServiceSystemApi {
     this.requestTimeoutMs = requestTimeoutMs;
   }
 
-  async fetchVehicleRecords(vin: string): Promise<RawSourceDocument[]> {
+  async fetchVehicleRecords(vinText: string): Promise<RawSourceDocument[]> {
     const serviceSystemApiResponse = await fetch(
-      new URL(`vehicles/${encodeURIComponent(vin)}/records`, this.#serviceSystemApiUrl),
+      new URL(`vehicles/${encodeURIComponent(vinText)}/records`, this.#serviceSystemApiUrl),
       { signal: AbortSignal.timeout(this.requestTimeoutMs) },
-    ).catch((cause: unknown) => {
+    ).catch((fetchError: unknown) => {
       throw new FailedSourceApiFault({
         message:
           // the abort is a DOMException, an Error of another realm under some runners
-          (cause as { name?: unknown } | undefined)?.name === "TimeoutError"
+          (fetchError as { name?: unknown } | undefined)?.name === "TimeoutError"
             ? `The Service System API did not answer within its timeout of ${this.requestTimeoutMs} ms.`
             : "The Service System API could not be reached.",
         fix: SERVICE_SYSTEM_API_FIX,
-        cause,
+        cause: fetchError,
       });
     });
     if (!serviceSystemApiResponse.ok) {
