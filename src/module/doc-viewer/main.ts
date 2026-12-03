@@ -2,6 +2,7 @@ import { serve } from "@hono/node-server";
 import { createClient } from "@redis/client";
 import { ConsoleReporter } from "../shared/infra";
 import { SearchingDocuments } from "./app/searching-documents.use-case";
+import { ElasticApm } from "./infra/elastic/elastic-apm.adapter";
 import { HttpSaleApi } from "./infra/http/http-sale-api.adapter";
 import { HttpServiceSystemApi } from "./infra/http/http-service-system-api.adapter";
 import { RedisSourceCacheRepository } from "./infra/redis/redis-source-cache-repository.adapter";
@@ -28,6 +29,8 @@ const docViewerConfig = {
   serviceTimeoutMs: Number(process.env.SERVICE_TIMEOUT_MS || 30_000),
 };
 const reporter = new ConsoleReporter();
+// the agent, started by start-elastic-apm.script.cjs before this file, records each search
+const apm = new ElasticApm("doc-viewer");
 
 // a command sent while Redis is out of reach fails at once instead of waiting in a queue,
 // and one Redis does not answer within 300 ms fails too, sent or not, so a search does
@@ -76,6 +79,7 @@ const searchingDocuments = new SearchingDocuments({
   sourceRequestLock: new RedisSourceRequestLock(redisClient, redisSubscriber, reporter),
   clock,
   reporter,
+  apm,
 });
 
 serve(

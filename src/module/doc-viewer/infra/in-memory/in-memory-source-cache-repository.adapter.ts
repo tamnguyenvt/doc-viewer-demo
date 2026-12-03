@@ -1,10 +1,10 @@
 import {
   FailedSourceCacheStoreFault,
-  type ForManagingVehicleDocumentCache,
-} from "../../app/port/out/managing-vehicle-document-cache.port";
+  type ForManagingSourceDocumentCache,
+} from "../../app/port/out/managing-source-document-cache.port";
 import type { ForReadingClock } from "../../app/port/out/reading-clock.port";
 
-export class InMemorySourceCacheRepository implements ForManagingVehicleDocumentCache {
+export class InMemorySourceCacheRepository implements ForManagingSourceDocumentCache {
   /** Raised in place of storing or loading, while it is set. */
   answerError: Error | undefined;
 
@@ -20,8 +20,8 @@ export class InMemorySourceCacheRepository implements ForManagingVehicleDocument
   }
 
   async storeSourceCache(
-    ...[{ sourceSystem, vin, vehicleDocuments }, expiresAt]: Parameters<
-      ForManagingVehicleDocumentCache["storeSourceCache"]
+    ...[{ sourceSystem, vin, sourceDocuments }, expiresAt]: Parameters<
+      ForManagingSourceDocumentCache["storeSourceCache"]
     >
   ): Promise<void> {
     if (this.answerError) {
@@ -29,7 +29,7 @@ export class InMemorySourceCacheRepository implements ForManagingVehicleDocument
     }
     // kept as JSON, as Redis keeps it, so what is read back is what would be
     this.#keptSourceCacheByKey.set(`${sourceSystem.name}:${vin.value}`, {
-      sourceCacheText: JSON.stringify(vehicleDocuments),
+      sourceCacheText: JSON.stringify(sourceDocuments),
       expiresAt: expiresAt.getTime(),
     });
   }
@@ -43,7 +43,7 @@ export class InMemorySourceCacheRepository implements ForManagingVehicleDocument
   }
 
   async loadSourceCache(
-    ...[sourceSystem, vin]: Parameters<ForManagingVehicleDocumentCache["loadSourceCache"]>
+    ...[sourceSystem, vin]: Parameters<ForManagingSourceDocumentCache["loadSourceCache"]>
   ): Promise<unknown> {
     if (this.answerError) {
       throw this.answerError;

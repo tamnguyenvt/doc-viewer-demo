@@ -2,7 +2,7 @@ import { z } from "../../../../shared/lib/validator.lib";
 import type { SourceSystem } from "./source-system.value-object";
 
 /** What every source system's document carries: the source system holding it, its id, type and title there, when it was fetched from there, and a link to open it there. */
-export class VehicleDocumentMetadata {
+export class SourceDocumentMetadata {
   /** The metadata as every source system's API adapter hands it over, and as it is cached. */
   static readonly schema = z.object({
     id: z.string().min(1),
@@ -19,7 +19,7 @@ export class VehicleDocumentMetadata {
   readonly fetchedAt: Date;
   readonly url: string;
 
-  constructor(vehicleDocumentMetadataFields: {
+  constructor(sourceDocumentMetadataFields: {
     source: SourceSystem;
     id: string;
     type: string;
@@ -27,11 +27,11 @@ export class VehicleDocumentMetadata {
     fetchedAt: Date;
     url: string;
   }) {
-    this.source = vehicleDocumentMetadataFields.source;
-    this.id = vehicleDocumentMetadataFields.id;
-    this.type = vehicleDocumentMetadataFields.type;
-    this.title = vehicleDocumentMetadataFields.title;
-    this.fetchedAt = vehicleDocumentMetadataFields.fetchedAt;
-    this.url = vehicleDocumentMetadataFields.url;
+    this.source = sourceDocumentMetadataFields.source;
+    this.id = sourceDocumentMetadataFields.id;
+    this.type = sourceDocumentMetadataFields.type;
+    this.title = sourceDocumentMetadataFields.title;
+    this.fetchedAt = sourceDocumentMetadataFields.fetchedAt;
+    this.url = sourceDocumentMetadataFields.url;
   }
 }

@@ -1,6 +1,6 @@
-import { FailedSourceCacheStoreFault } from "../../app/port/out/managing-vehicle-document-cache.port";
-import { SourceSystem } from "../../domain/models/vehicle-document/source-system.value-object";
-import { Vin } from "../../domain/models/vehicle-document/vin.value-object";
+import { FailedSourceCacheStoreFault } from "../../app/port/out/managing-source-document-cache.port";
+import { SourceSystem } from "../../domain/models/source-document/source-system.value-object";
+import { Vin } from "../../domain/models/source-document/vin.value-object";
 import { RedisSourceCacheRepository } from "../../infra/redis/redis-source-cache-repository.adapter";
 
 const KNOWN_VIN = Vin.of("1HGCM82633A004352");
@@ -34,7 +34,7 @@ describe("RedisSourceCacheRepository", () => {
     const { redisClient, setCalls } = createRedisClient();
 
     await new RedisSourceCacheRepository(redisClient).storeSourceCache(
-      { sourceSystem: SourceSystem.SERVICE, vin: KNOWN_VIN, vehicleDocuments: [] },
+      { sourceSystem: SourceSystem.SERVICE, vin: KNOWN_VIN, sourceDocuments: [] },
       new Date("2026-11-30T10:10:00.000Z"),
     );
 
@@ -75,7 +75,7 @@ describe("RedisSourceCacheRepository", () => {
     const redisSourceCacheRepository = new RedisSourceCacheRepository(redisClient);
 
     await redisSourceCacheRepository.storeSourceCache(
-      { sourceSystem: SourceSystem.SALES, vin: KNOWN_VIN, vehicleDocuments: [] },
+      { sourceSystem: SourceSystem.SALES, vin: KNOWN_VIN, sourceDocuments: [] },
       new Date("2026-11-30T10:10:00.000Z"),
     );
 

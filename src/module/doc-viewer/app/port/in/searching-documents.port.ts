@@ -5,6 +5,8 @@ export { FaultDTOs } from "../../../../shared/app/port/in/index";
 export { DocViewerDTOs } from "./doc-viewer.dto";
 
 export interface SearchingDocumentsUseCase {
-  /** Every document of the vehicle the VIN names, from both source systems; an invalid VIN is refused. */
-  searchDocuments(vinText: string): Promise<DocViewerDTOs.VehicleDocumentList | FaultDTOs.Fault>;
+  /** Every document of the vehicle the VIN names, from both source systems, with what it was searched by; an invalid VIN is refused. */
+  searchVehicleDocuments(
+    vinText: string,
+  ): Promise<DocViewerDTOs.SearchDocumentsOutcome | FaultDTOs.Fault>;
 }

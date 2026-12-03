@@ -84,11 +84,12 @@ From [DOCVIEWER Story 6](spec-doc-viewer.md#docviewer-story-6---ask-a-source-sys
 `RawSourceDocument`, `{ metadata: { id, type, title, fetchedAt, url }, content }`,
 before it returns to the app: `fetchedAt` the time its `ForReadingClock` reads when
 the API answered, `content` the document as that API gives it. One factory,
-`VehicleDocumentFactory.create`, makes every document, fetched or cached, of the
+`SourceDocumentFactory.create`, makes every document, fetched or cached, of the
 source system the use case names, never one the document names: it checks
 the metadata against one schema, and the content by its source's value object,
-`SaleDocumentContent` or `ServiceRecordContent`; it sets `fromCache`, beside the
-metadata, not in it. A new source system adds an adapter and a value object, and
+`SaleDocumentContent` or `ServiceRecordContent`. Whether documents come from the
+cache is told of their source system's answer in the search, never of a document
+(from the user's call of 2026-12-03). A new source system adds an adapter and a value object, and
 no model.
 
 **Why**: the user's call — what every document carries is known in one place and
@@ -100,7 +101,7 @@ checked by one schema, whatever each API calls it.
 
 | Key / channel | Holds | Lives |
 |---|---|---|
-| `cache:<source>:<vin>` | the last answer of the source for the VIN, as the JSON of its documents, each `{ metadata, fromCache, content }` with its `fetchedAt`, read back as the adapters hand a document over | 10 min |
+| `cache:<source>:<vin>` | the last answer of the source for the VIN, as the JSON of its documents, each `{ metadata, content }` with its `fetchedAt`, a `fromCache` of a cache written before left out, read back as the adapters hand a document over | 10 min |
 | `inflight:<source>:<vin>` | the lock of the request on its way, as the JSON `{ requestId, lockedAt }` | 10 s, renewed by its sender every 5 s up to `lockedAt` plus its source API's own timeout, until it is unlocked |
 | channel `inflight:<source>:<vin>` | how a request ended, `{ requestId, isAnswered }`, to its waiters | — |
 
@@ -112,10 +113,10 @@ message for a subscriber that came late.
 From [DOCVIEWER Story 3](spec-doc-viewer.md#docviewer-story-3---serve-the-last-known-documents-of-a-failed-source-priority-p2). Each answer a source gives is written to `cache:<source>:<vin>`
 without the search waiting for it, even when it came after the 5 seconds a
 search waits; a cache is read only when that source fails. Its documents are read
-again by `VehicleDocumentFactory`, marked `fromCache`, with the `fetchedAt` of
-the answer. `ForManagingVehicleDocumentCache` takes the documents a source
+again by `SourceDocumentFactory`, with the `fetchedAt` of the answer, its
+source system's answer marked `fromCache`. `ForManagingSourceDocumentCache` takes the documents a source
 answered; the repository writes its documents as JSON and parses them back, each
-document is read again by `VehicleDocumentFactory`, which refuses a `fetchedAt`
+document is read again by `SourceDocumentFactory`, which refuses a `fetchedAt`
 that is no time; what is no list of documents is no cache. The 10 minutes are the key's own
 expiry, `PXAT` the fetch's `fetchedAt` plus
 `CachingSourcePolicy.cacheLifetimeMs`: past it Redis gives no key, and so no cache;
@@ -159,9 +160,9 @@ after the search began, past which it counts the source as late and locks no
 more (from [DOCVIEWER Story 7](spec-doc-viewer.md#docviewer-story-7---rest-a-source-system-that-keeps-failing-priority-p2), the user's call); else it
 waits until `lockedAt` plus 5 s: the deadline counts from when the request was
 sent, not from when the waiter came ([DOCVIEWER-FR-009](spec-doc-viewer.md#docviewer-fr-009)). `answered`, the waiter reads
-the cache, its documents not marked `fromCache`, as the source has just answered
+the cache, its source system not marked `fromCache`, as it has just answered
 ([DOCVIEWER-FR-014](spec-doc-viewer.md#docviewer-fr-014)); `failed` or past the deadline, it goes as the holder does: the
-cache marked `fromCache`, or the source unavailable. The lock lives as long as
+cache, its source system marked `fromCache`, or the source unavailable. The lock lives as long as
 the request is on its way: 10 s, renewed by its holder every 5 s, up to
 `expiresAt`, the lock time plus its source API's own timeout, `requestTimeoutMs`
 of its fetching port, at which the `Http*` adapter drops the request
@@ -181,31 +182,47 @@ None.
 
 ## 6. Deployment & Infrastructure
 
-### NOTE-005: Metrics and alerts
+### NOTE-005: Each search is a transaction of the APM agent, and is counted
 
-Sent by `elastic-apm-node` as custom metrics, read in Kibana.
+From [DOCVIEWER Story 4](spec-doc-viewer.md#docviewer-story-4---see-how-each-search-and-each-source-fared-priority-p3). The Elastic APM agent, `elastic-apm-node` 4.19.0 pinned,
+is started before the service by `pnpm start:doc-viewer`'s `--require` of
+`start-elastic-apm.script.cjs`. It keeps a transaction for each request,
+current through AsyncLocalStorage, and adds its `traceparent` to each request
+sent to a source system, each a span of it. Each Redis command is a span of it
+too, made by the script from node-redis's `node-redis:command` tracing channel,
+named by its command and key; a `GET` is labelled `hit`. It sends to
+`ELASTIC_APM_SERVER_URL`; unset, it records nothing. It captures no body; a
+URL keeps no query, and a search refused for its VIN keeps no URL.
+
+The use case names the transaction `search documents by VIN` and labels it
+`vin` once what was typed is a VIN. A search's trace tells each source system's
+outcome and time: its request, with its status code; none where the breaker
+blocked it; its cache read after a failure, `hit` where it was served its cache.
+A search waiting on another's request (NOTE-009) has no request of its own: its
+lock found held and its cache read tell it waited; how that request ended is in
+the trace of the search that sent it.
 
 | Metric | Type | Labels | Answers |
 |---|---|---|---|
 | `search.total` | counter | `result`: answered, partial, failed, refused | How many searches, and how many failed or were refused for an invalid VIN |
-| `search.duration` | histogram (p50, p95, p99) | `result` | How long a user waits |
-| `source.outcome.total` | counter | `source`, `outcome`: answered, stored_copy, unavailable | How often each source answers, falls back to its copy, or gives nothing |
-| `source.call.duration` | histogram (p50, p95, p99) | `source`, `status`: ok, error, timeout, malformed | How slow each source is, and how it fails |
-| `source.call.total` | counter | `source`, `status` | How many calls actually reach each source |
-| `inflight.shared.total` | counter | `source` | How many searches waited for a call already on its way instead of calling again |
-| `breaker.state` | gauge (0 closed, 1 half-open, 2 open) | `source` | Whether a source is being rested right now |
-| `breaker.opened.total` | counter | `source` | How often a source is rested |
-| `copy.age` | histogram, seconds | `source` | How old a served copy is |
-| `copy.write.failed.total` | counter | `source` | Copies Redis did not store |
-| `redis.command.duration` | histogram | `command` | Whether Redis slows the searches |
+| `search.duration` | histogram, ms | `result` | How long a user waits |
+| `source.success.total` | counter | `source`, `from`: origin, cache | How often each source's documents came from it, or from its cache once its request failed |
+| `source.failure.total` | counter | `source` | How often each source's request failed, for any reason: an error, a 429 too, no answer in 5 s, or the breaker blocking it |
 
-`source.call.total` against `source.outcome.total` shows the load sharing and
-the breaker take off the sources. No metric holds a VIN or a document: a VIN
-is recorded only on the search's trace ([DOCVIEWER-FR-015](spec-doc-viewer.md#docviewer-fr-015)).
+A failure served the cache counts both a failure and a success `from: cache`.
+How long each source takes is read from the spans of the requests sent to it,
+whose latency the APM keeps by dependency; no metric of the service repeats it.
+Each metric is a model of the domain (`domain/models/metrics/`) of the shape
+`ForRecordingApm` declares, its name and labels, a histogram's with its value;
+the search counts each source's outcome once every source has ended. `ElasticApm` records
+them through a `MeterProvider` of its own, the agent's sending each metric twice
+in 4.19.0. No label, span or metric holds a document's title, link or body
+([DOCVIEWER-FR-015](spec-doc-viewer.md#docviewer-fr-015)), and no metric a VIN.
 
-**Alerts** (Kibana rules): a breaker open for more than 2 minutes; a source's
-p95 call time above 3 s for 5 minutes; failed searches above 5% for
-5 minutes.
+**Why**: the user's calls — Elastic APM as the overview names it, run by
+`docker-compose.yml` on 127.0.0.1; the agent owns each request's transaction,
+so a use case only says what happened; only the metrics Story 4 needs
+([DOCVIEWER-FR-016](spec-doc-viewer.md#docviewer-fr-016)).
 
 ## 7. Security Considerations
 

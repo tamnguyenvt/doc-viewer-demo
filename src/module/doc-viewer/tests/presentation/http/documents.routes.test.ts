@@ -7,6 +7,7 @@ import { FailedSourceApiFault } from "../../../app/port/out/fetching-sale-api.po
 import { SearchingDocuments } from "../../../app/searching-documents.use-case";
 import { HttpSaleApi } from "../../../infra/http/http-sale-api.adapter";
 import { HttpServiceSystemApi } from "../../../infra/http/http-service-system-api.adapter";
+import { InMemoryApm } from "../../../infra/in-memory/in-memory-apm.adapter";
 import { InMemoryClock } from "../../../infra/in-memory/in-memory-clock.adapter";
 import { InMemorySaleApi } from "../../../infra/in-memory/in-memory-sale-api.adapter";
 import { InMemoryServiceSystemApi } from "../../../infra/in-memory/in-memory-service-system-api.adapter";
@@ -44,6 +45,7 @@ async function createDocumentsApp({
     sourceRequestLock: new InMemorySourceRequestLock(clock),
     clock,
     reporter: new InMemoryReporter(),
+    apm: new InMemoryApm(clock),
   });
   return createDocumentsRoutes(searchingDocuments);
 }
@@ -56,16 +58,34 @@ afterEach(async () => {
 });
 
 describe("GET /vehicles/{vin}/documents over the mocked source systems", () => {
+  it("answers with what it was searched by: a vehicle, its VIN in upper case (DOCVIEWER-FR-001)", async () => {
+    const documentsApp = await createDocumentsApp();
+
+    const response = await documentsApp.request("/vehicles/1hgcm82633a004352/documents");
+
+    expect(response.status).toBe(200);
+    expect((await response.json()).searchInput).toEqual({
+      source: "vehicle",
+      vin: "1HGCM82633A004352",
+    });
+  });
+
   it("returns the sample documents of a known VIN from both source systems, and only those (scenario 6)", async () => {
     const documentsApp = await createDocumentsApp();
 
     const response = await documentsApp.request("/vehicles/1HGCM82633A004352/documents");
 
     expect(response.status).toBe(200);
-    const vehicleDocumentListBody = await response.json();
-    expect(vehicleDocumentListBody.vin).toBe("1HGCM82633A004352");
+    const searchDocumentsOutcomeBody = await response.json();
+    expect(searchDocumentsOutcomeBody.searchInput).toEqual({
+      source: "vehicle",
+      vin: "1HGCM82633A004352",
+    });
     expect(
-      vehicleDocumentListBody.documents.map(
+      [
+        ...searchDocumentsOutcomeBody.sources.sales.documents,
+        ...searchDocumentsOutcomeBody.sources.service.documents,
+      ].map(
         (documentBody: { metadata: { source: string; id: string } }) =>
           `${documentBody.metadata.source}:${documentBody.metadata.id}`,
       ),
@@ -77,11 +97,12 @@ describe("GET /vehicles/{vin}/documents over the mocked source systems", () => {
 
     const response = await documentsApp.request("/vehicles/WVWZZZ1JZXW000001/documents");
 
-    const vehicleDocumentListBody = await response.json();
+    const searchDocumentsOutcomeBody = await response.json();
     expect(
-      vehicleDocumentListBody.documents.map(
-        (documentBody: { metadata: { id: string } }) => documentBody.metadata.id,
-      ),
+      [
+        ...(searchDocumentsOutcomeBody.sources.sales?.documents ?? []),
+        ...(searchDocumentsOutcomeBody.sources.service?.documents ?? []),
+      ].map((documentBody: { metadata: { id: string } }) => documentBody.metadata.id),
     ).toEqual(["SL-2001"]);
   });
 
@@ -133,20 +154,26 @@ describe("GET /vehicles/{vin}/documents over mocked source systems set to fail",
       const response = await documentsApp.request("/vehicles/1HGCM82633A004352/documents");
 
       expect(response.status).toBe(200);
-      const vehicleDocumentListBody = await response.json();
-      expect(Object.keys(vehicleDocumentListBody.unavailableSources)).toEqual([
+      const searchDocumentsOutcomeBody = await response.json();
+      expect(Object.keys(searchDocumentsOutcomeBody.unavailableSources)).toEqual([
         unavailableSourceName,
       ]);
       expect(
-        vehicleDocumentListBody.documents.every(
+        [
+          ...(searchDocumentsOutcomeBody.sources.sales?.documents ?? []),
+          ...(searchDocumentsOutcomeBody.sources.service?.documents ?? []),
+        ].every(
           (documentBody: { metadata: { source: string } }) =>
             documentBody.metadata.source !== unavailableSourceName,
         ),
       ).toBe(true);
-      expect(vehicleDocumentListBody.unavailableSources[unavailableSourceName].message).toBe(
+      expect(searchDocumentsOutcomeBody.unavailableSources[unavailableSourceName].message).toBe(
         unavailableReasonText,
       );
-      expect(vehicleDocumentListBody.documents).toHaveLength(2);
+      expect([
+        ...(searchDocumentsOutcomeBody.sources.sales?.documents ?? []),
+        ...(searchDocumentsOutcomeBody.sources.service?.documents ?? []),
+      ]).toHaveLength(2);
     },
     10_000,
   );
@@ -196,6 +223,7 @@ describe("GET /vehicles/{vin}/documents when the client cancels its search", () 
           sourceRequestLock: new InMemorySourceRequestLock(clock),
           clock,
           reporter: new InMemoryReporter(),
+          apm: new InMemoryApm(clock),
         }),
       ).fetch,
     );
@@ -214,11 +242,16 @@ describe("GET /vehicles/{vin}/documents when the client cancels its search", () 
     const response = await fetch(`${documentsUrl}/vehicles/1HGCM82633A004352/documents`);
 
     expect(response.status).toBe(200);
-    expect((await response.json()).documents).toEqual([
-      expect.objectContaining({
-        metadata: expect.objectContaining({ source: "service", id: "R-200" }),
+    expect((await response.json()).sources).toEqual({
+      sales: expect.objectContaining({ documents: [] }),
+      service: {
         fromCache: true,
-      }),
-    ]);
+        documents: [
+          expect.objectContaining({
+            metadata: expect.objectContaining({ source: "service", id: "R-200" }),
+          }),
+        ],
+      },
+    });
   });
 });

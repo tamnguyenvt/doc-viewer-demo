@@ -1,8 +1,8 @@
 import type { RedisClientType } from "@redis/client";
 import {
   FailedSourceCacheStoreFault,
-  type ForManagingVehicleDocumentCache,
-} from "../../app/port/out/managing-vehicle-document-cache.port";
+  type ForManagingSourceDocumentCache,
+} from "../../app/port/out/managing-source-document-cache.port";
 
 const SOURCE_CACHE_STORE_FIX = "Check that Redis runs at the address REDIS_URL names.";
 
@@ -10,7 +10,7 @@ const SOURCE_CACHE_STORE_FIX = "Check that Redis runs at the address REDIS_URL n
 type RedisCacheClient = Pick<RedisClientType, "get" | "set" | "isReady">;
 
 /** Each source system's documents for a VIN as JSON under `cache:<source>:<vin>`, each `{ metadata, fromCache, content }`, expiring at the time it is given (NOTE-004). */
-export class RedisSourceCacheRepository implements ForManagingVehicleDocumentCache {
+export class RedisSourceCacheRepository implements ForManagingSourceDocumentCache {
   readonly #redisClient: RedisCacheClient;
 
   constructor(redisClient: RedisCacheClient) {
@@ -18,8 +18,8 @@ export class RedisSourceCacheRepository implements ForManagingVehicleDocumentCac
   }
 
   async storeSourceCache(
-    ...[{ sourceSystem, vin, vehicleDocuments }, expiresAt]: Parameters<
-      ForManagingVehicleDocumentCache["storeSourceCache"]
+    ...[{ sourceSystem, vin, sourceDocuments }, expiresAt]: Parameters<
+      ForManagingSourceDocumentCache["storeSourceCache"]
     >
   ): Promise<void> {
     // while Redis is out of reach no command is sent: the client reports the outage once
@@ -27,7 +27,7 @@ export class RedisSourceCacheRepository implements ForManagingVehicleDocumentCac
       return;
     }
     await this.#redisClient
-      .set(`cache:${sourceSystem.name}:${vin.value}`, JSON.stringify(vehicleDocuments), {
+      .set(`cache:${sourceSystem.name}:${vin.value}`, JSON.stringify(sourceDocuments), {
         expiration: { type: "PXAT", value: expiresAt.getTime() },
       })
       .catch((cause: unknown) => {
@@ -40,7 +40,7 @@ export class RedisSourceCacheRepository implements ForManagingVehicleDocumentCac
   }
 
   async loadSourceCache(
-    ...[sourceSystem, vin]: Parameters<ForManagingVehicleDocumentCache["loadSourceCache"]>
+    ...[sourceSystem, vin]: Parameters<ForManagingSourceDocumentCache["loadSourceCache"]>
   ): Promise<unknown> {
     if (!this.#redisClient.isReady) {
       return undefined;

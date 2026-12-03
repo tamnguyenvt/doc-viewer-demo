@@ -19,7 +19,7 @@ const ServiceRecordContentFields = z.object({
 });
 
 /** What every document carries: the source system holding it, its id, type and title there, when it was fetched from there, and a link to open it there. */
-const VehicleDocumentMetadataFields = z.object({
+const SourceDocumentMetadataFields = z.object({
   source: z.enum(["sales", "service"]),
   id: z.string(),
   type: z.string(),
@@ -28,19 +28,31 @@ const VehicleDocumentMetadataFields = z.object({
   url: z.string(),
 });
 
-/** One document of a vehicle: its metadata, `fromCache` only where it comes from the cache, possibly out of date, and its content as that source system gives it. */
-const VehicleDocumentFields = z.object({
-  metadata: VehicleDocumentMetadataFields,
-  fromCache: z.literal(true).optional(),
+/** One document of a vehicle: its metadata, and its content as that source system gives it. */
+const SourceDocumentFields = z.object({
+  metadata: SourceDocumentMetadataFields,
   content: z.union([SaleDocumentContentFields, ServiceRecordContentFields]),
 });
 
-/** Every document of the vehicle a VIN names, from both source systems; each source system that yields nothing is named with the reason, and none is named when both answer. */
-const VehicleDocumentListSchema = dto(
-  "VehicleDocumentList",
+/** The documents one source system yields: `fromCache` where they come from its cache, possibly out of date, as it failed. */
+const SourceDocumentsFields = z.object({
+  fromCache: z.boolean(),
+  documents: z.array(SourceDocumentFields),
+});
+
+/** Every document of the vehicle a VIN names, grouped by the source system that yields it; each source system that yields nothing is named in `unavailableSources` with the reason, and none is named when both answer. */
+const SearchDocumentsOutcomeSchema = dto(
+  "SearchDocumentsOutcome",
   z.object({
-    vin: z.string(),
-    documents: z.array(VehicleDocumentFields),
+    /** What the search was by, as every search answers it: what it searched — a vehicle — and its VIN in upper case. */
+    searchInput: z.object({
+      source: z.literal("vehicle"),
+      vin: z.string(),
+    }),
+    sources: z.object({
+      sales: SourceDocumentsFields.optional(),
+      service: SourceDocumentsFields.optional(),
+    }),
     unavailableSources: z
       .object({
         sales: FaultDTOs.Fault.shape.data.optional(),
@@ -50,8 +62,8 @@ const VehicleDocumentListSchema = dto(
   }),
 );
 
-export const DocViewerDTOs = groupByType([VehicleDocumentListSchema]);
+export const DocViewerDTOs = groupByType([SearchDocumentsOutcomeSchema]);
 
 export namespace DocViewerDTOs {
-  export type VehicleDocumentList = z.infer<typeof VehicleDocumentListSchema>;
+  export type SearchDocumentsOutcome = z.infer<typeof SearchDocumentsOutcomeSchema>;
 }

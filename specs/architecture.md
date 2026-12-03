@@ -10,7 +10,7 @@ src/module/
   doc-viewer/              Doc Viewer Service
     app/                   use cases, app/port/in, app/port/out
     domain/                models, services
-    infra/                 Redis; http/: the source systems' HTTP clients; in-memory/: their twins
+    infra/                 Redis; http/: the source systems' HTTP clients; elastic/: the APM agent; in-memory/: their twins
     presentation/http/     Hono routes and the OpenAPI contract
     tests/
     module.ts              what other modules import of it: nothing yet
@@ -21,7 +21,7 @@ src/module/
     main.ts
   mock-service-system/     fake Service System, laid out as mock-sales
 specs/                     spec, this document, decisions
-docker-compose.yml         one container per service, one image, its own main.ts; Redis alone for now, the services run by pnpm start:*
+docker-compose.yml         Redis, and Elasticsearch, Kibana and APM Server; the services run by pnpm start:*
 ```
 
 Laid out as the charter's hexagonal architecture, each service holding its
@@ -130,7 +130,7 @@ fewer fallback for at most 10 minutes. Its keys are in the notes:
 
 | System | Integration |
 |---|---|
-| Elastic Stack | `elastic-apm-node` in each service → Elastic Agent → Elasticsearch → Kibana |
+| Elastic Stack | `elastic-apm-node` in the Doc Viewer Service → APM Server → Elasticsearch → Kibana |
 
 ## 6. Deployment & Infrastructure
 
@@ -140,12 +140,13 @@ fewer fallback for at most 10 minutes. Its keys are in the notes:
 
 ```
 Doc Viewer Service
-  └─ elastic-apm-node ──► Elastic Agent ──► Elasticsearch ──► Kibana
+  └─ elastic-apm-node ──► APM Server ──► Elasticsearch ──► Kibana
 ```
 
-**Metrics**: searches, each source's outcomes, calls and times, calls shared,
-breaker state, copies served and Redis time — read in Kibana. Each metric:
-[NOTE-005](architecture-notes.md#note-005-metrics-and-alerts).
+**Records and metrics**: each search a transaction, with its VIN and each
+source's outcome and time; searches, and each source's outcomes and times —
+read in Kibana:
+[NOTE-005](architecture-notes.md#note-005-each-search-is-a-transaction-of-the-apm-agent-and-is-counted).
 
 ## 7. Security Considerations
 

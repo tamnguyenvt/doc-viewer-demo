@@ -13,8 +13,8 @@ const searchDocumentsRoute = createRoute({
   responses: {
     200: {
       description:
-        "Every document of the vehicle, from both source systems; a source system that yields nothing is named in unavailableSources, with the reason.",
-      content: { "application/json": { schema: DocViewerDTOs.VehicleDocumentList.shape.data } },
+        "Every document of the vehicle, grouped by source system in sources, each group's fromCache telling it comes from that source system's stored copy; a source system that yields nothing is named in unavailableSources, with the reason.",
+      content: { "application/json": { schema: DocViewerDTOs.SearchDocumentsOutcome.shape.data } },
     },
     400: {
       description: "The VIN is refused, with its reason; no source system is asked.",
@@ -33,10 +33,10 @@ const searchDocumentsRoute = createRoute({
 
 export function createDocumentsRoutes(searchingDocuments: SearchingDocumentsUseCase) {
   return new OpenAPIHono().openapi(searchDocumentsRoute, async (context) => {
-    const searchAnswerDTO = await searchingDocuments.searchDocuments(
+    const searchAnswerDTO = await searchingDocuments.searchVehicleDocuments(
       context.req.valid("param").vin,
     );
-    if (searchAnswerDTO.type === "VehicleDocumentList") {
+    if (searchAnswerDTO.type === "SearchDocumentsOutcome") {
       return context.json(searchAnswerDTO.data, 200);
     }
     if (searchAnswerDTO.data.name === "UnavailableSourcesFault") {

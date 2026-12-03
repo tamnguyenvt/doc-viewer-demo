@@ -3,6 +3,7 @@ import { ApplicationService, type FaultDTOs, type ForReportingProgress } from ".
 import { CachingSourcePolicy } from "../domain/models/caching-source/caching-source-policy.value-object";
 import {
   FailedSharedSourceRequestFault,
+  InvalidVinFault,
   LateSourceAnswerFault,
   MalformedSourceDocumentFault,
   OpenSourceBreakerFault,
@@ -10,11 +11,18 @@ import {
   UnavailableSourcesFault,
 } from "../domain/models/doc-viewer.fault";
 import { FetchingSourcePolicy } from "../domain/models/fetching-source/fetching-source-policy.value-object";
+import { SearchDurationMetric, SearchResultMetric } from "../domain/models/metrics/search-metric";
+import { SearchResult } from "../domain/models/metrics/search-result.value-object";
+import {
+  FailedSourceMetric,
+  SourceFromCacheMetric,
+  SourceFromOriginMetric,
+} from "../domain/models/metrics/source-metric";
 import { SourceBreakerPolicy } from "../domain/models/source-breaker/source-breaker-policy.value-object";
-import { SourceSystem } from "../domain/models/vehicle-document/source-system.value-object";
-import { VehicleDocumentFactory } from "../domain/models/vehicle-document/vehicle-document.factory";
-import { VehicleDocumentList } from "../domain/models/vehicle-document/vehicle-document-list";
-import { Vin } from "../domain/models/vehicle-document/vin.value-object";
+import type { SourceDocument } from "../domain/models/source-document/source-document";
+import { SourceDocumentFactory } from "../domain/models/source-document/source-document.factory";
+import { SourceSystem } from "../domain/models/source-document/source-system.value-object";
+import { Vin } from "../domain/models/source-document/vin.value-object";
 import { DocViewerDTOs, type SearchingDocumentsUseCase } from "./port/in/searching-documents.port";
 import type { ForFetchingSaleApi } from "./port/out/fetching-sale-api.port";
 import type { ForFetchingServiceSystemApi } from "./port/out/fetching-service-system-api.port";
@@ -26,8 +34,14 @@ import {
   type SourceRequestLock,
   SourceRequestLockHolder,
 } from "./port/out/locking-source-request.port";
-import type { ForManagingVehicleDocumentCache } from "./port/out/managing-vehicle-document-cache.port";
+import type { ForManagingSourceDocumentCache } from "./port/out/managing-source-document-cache.port";
 import type { ForReadingClock } from "./port/out/reading-clock.port";
+import type { ForRecordingApm } from "./port/out/recording-apm.port";
+
+/** How a source system fared in a search: its documents, fetched now or, `fromCache`, from its cache, or why it yields none. */
+type SourceSystemAnswer =
+  | { sourceSystem: SourceSystem; sourceAnswer: SourceDocument[]; fromCache: boolean }
+  | { sourceSystem: SourceSystem; faultAnswer: UnavailableSourceFault };
 
 /** A source system a search asks: how it is asked, how long its API is given to answer a request, how its answers are cached, this instance's circuit breaker of it, and the adapter's fetch of a VIN's documents, each as every source system's document is handed over. */
 type SourceFetcher = {
@@ -42,9 +56,10 @@ type SourceFetcher = {
 export class SearchingDocuments extends ApplicationService implements SearchingDocumentsUseCase {
   readonly #saleApi: ForFetchingSaleApi;
   readonly #serviceSystemApi: ForFetchingServiceSystemApi;
-  readonly #sourceCacheRepository: ForManagingVehicleDocumentCache;
+  readonly #sourceCacheRepository: ForManagingSourceDocumentCache;
   readonly #sourceRequestLock: ForLockingSourceRequest;
   readonly #clock: ForReadingClock;
+  readonly #apm: ForRecordingApm;
   /** This instance's circuit breaker of each source system, made the first time it is asked for, its state and trial its own alone. */
   readonly #sourceCircuitBreakerFactory: CircuitBreakerFactory;
 
@@ -55,13 +70,15 @@ export class SearchingDocuments extends ApplicationService implements SearchingD
     sourceRequestLock,
     clock,
     reporter,
+    apm,
   }: {
     saleApi: ForFetchingSaleApi;
     serviceSystemApi: ForFetchingServiceSystemApi;
-    sourceCacheRepository: ForManagingVehicleDocumentCache;
+    sourceCacheRepository: ForManagingSourceDocumentCache;
     sourceRequestLock: ForLockingSourceRequest;
     clock: ForReadingClock;
     reporter: ForReportingProgress;
+    apm: ForRecordingApm;
   }) {
     super(reporter);
     this.#saleApi = saleApi;
@@ -69,6 +86,7 @@ export class SearchingDocuments extends ApplicationService implements SearchingD
     this.#sourceCacheRepository = sourceCacheRepository;
     this.#sourceRequestLock = sourceRequestLock;
     this.#clock = clock;
+    this.#apm = apm;
     // each source's breaker is this instance's alone, reported once as it opens
     this.#sourceCircuitBreakerFactory = new CircuitBreakerFactory(new SourceBreakerPolicy(), {
       onCircuitBreakerOpened: (sourceKey) => {
@@ -115,52 +133,75 @@ export class SearchingDocuments extends ApplicationService implements SearchingD
     ];
   }
 
-  searchDocuments(vinText: string): Promise<DocViewerDTOs.VehicleDocumentList | FaultDTOs.Fault> {
+  /** Every document of the vehicle; the search's VIN labelled on the transaction the agent keeps for the request it serves — whose trace holds each request to a source system and each command to Redis, and so each source system's outcome and time — and counted and timed by result and by source system (DOCVIEWER-FR-015, DOCVIEWER-FR-016). */
+  async searchVehicleDocuments(
+    vinText: string,
+  ): Promise<DocViewerDTOs.SearchDocumentsOutcome | FaultDTOs.Fault> {
+    const searchStartedAt = this.#clock.readCurrentTime();
+    this.#apm.nameCurrentTransaction("search documents by VIN");
+    // what was typed is recorded only once it is a VIN: refused, it may be anything, a customer's name too
     return this.answerWithFaultDTO(async () => {
-      const vin = Vin.of(vinText);
-      const sourceAnswers = await Promise.all(
-        this.#prepareSources().map((sourceFetcher) =>
-          this.#awaitSourceAnswer(
-            vin,
-            sourceFetcher,
-            this.#fetchSourceDocuments(vin, sourceFetcher),
+      // refused only for its VIN; any other fault fails the search
+      let searchResult = SearchResult.FAILED;
+      try {
+        const vin = Vin.of(vinText);
+        this.#apm.addLabelsToCurrentTransaction({ vin: vin.value });
+        const sourceSystemAnswers = await Promise.all(
+          this.#prepareSources().map((sourceFetcher) =>
+            this.#awaitSourceAnswer(
+              vin,
+              sourceFetcher,
+              this.#fetchSourceDocuments(vin, sourceFetcher),
+            ),
           ),
-        ),
-      );
-      const faultAnswers = sourceAnswers.filter(
-        (sourceSystemAnswer) => "faultAnswer" in sourceSystemAnswer,
-      );
-      const goodAnswers = sourceAnswers.filter(
-        (sourceSystemAnswer) => "sourceAnswer" in sourceSystemAnswer,
-      );
-      if (goodAnswers.length === 0) {
-        throw new UnavailableSourcesFault({
-          message: `None of the source systems yields documents for this VIN: ${faultAnswers
-            .map(({ sourceSystem }) => `the ${sourceSystem.title}`)
-            .join(", ")}.`,
-          fix: "Try again in a moment; if it keeps failing, tell whoever runs the Document Viewer.",
-          internal: false,
-        });
+        );
+        // each source system's outcome counted: from its origin; failed, then from its cache; or failed
+        for (const sourceSystemAnswer of sourceSystemAnswers) {
+          const { sourceSystem } = sourceSystemAnswer;
+          if ("faultAnswer" in sourceSystemAnswer || sourceSystemAnswer.fromCache) {
+            this.#apm.addToCounter(FailedSourceMetric.of(sourceSystem));
+          }
+          if ("sourceAnswer" in sourceSystemAnswer) {
+            this.#apm.addToCounter(
+              sourceSystemAnswer.fromCache
+                ? SourceFromCacheMetric.of(sourceSystem)
+                : SourceFromOriginMetric.of(sourceSystem),
+            );
+          }
+        }
+        const faultAnswers = sourceSystemAnswers.filter(
+          (sourceSystemAnswer) => "faultAnswer" in sourceSystemAnswer,
+        );
+        const goodAnswers = sourceSystemAnswers.filter(
+          (sourceSystemAnswer) => "sourceAnswer" in sourceSystemAnswer,
+        );
+        if (goodAnswers.length === 0) {
+          throw new UnavailableSourcesFault({
+            message: `None of the source systems yields documents for this VIN: ${faultAnswers
+              .map(({ sourceSystem }) => `the ${sourceSystem.title}`)
+              .join(", ")}.`,
+            fix: "Try again in a moment; if it keeps failing, tell whoever runs the Document Viewer.",
+            internal: false,
+          });
+        }
+        searchResult = faultAnswers.length === 0 ? SearchResult.ANSWERED : SearchResult.PARTIAL;
+        return this.#searchDocumentsOutcomeDTOOf(vin, sourceSystemAnswers);
+      } catch (searchError) {
+        if (searchError instanceof InvalidVinFault) {
+          searchResult = SearchResult.REFUSED;
+        }
+        throw searchError;
+      } finally {
+        const searchDurationMs =
+          this.#clock.readCurrentTime().getTime() - searchStartedAt.getTime();
+        this.#apm.addToCounter(SearchResultMetric.of(searchResult));
+        this.#apm.recordInHistogram(SearchDurationMetric.of(searchResult, searchDurationMs));
       }
-      return this.#vehicleDocumentListDTOOf(
-        VehicleDocumentList.of(
-          vin,
-          goodAnswers.flatMap(({ sourceAnswer }) => sourceAnswer),
-        ),
-        Object.fromEntries(
-          faultAnswers.map(
-            ({ sourceSystem, faultAnswer }) => [sourceSystem.name, faultAnswer] as const,
-          ),
-        ),
-      );
     });
   }
 
   /** The source system's documents for the VIN: none while its breaker is open after failing again and again (DOCVIEWER-FR-026); of the request to it on its way, read from the cache once it is answered, where another search sent one (DOCVIEWER-FR-025), else fetched now; the searches waiting on it are told once its cache is written, and the search does not wait for that write, even when the answer comes too late for it (NOTE-008). */
-  async #fetchSourceDocuments(
-    vin: Vin,
-    sourceFetcher: SourceFetcher,
-  ): Promise<VehicleDocumentList["documents"]> {
+  async #fetchSourceDocuments(vin: Vin, sourceFetcher: SourceFetcher): Promise<SourceDocument[]> {
     const { sourceSystem, fetchPolicy, cachePolicy, fetch, sourceCircuitBreaker } = sourceFetcher;
     // a search locks again only until the time it waits for the source system is over (DOCVIEWER-FR-009)
     const searchDeadlineAt = new Date(
@@ -197,14 +238,14 @@ export class SearchingDocuments extends ApplicationService implements SearchingD
         });
       }
       if (sourceRequestEnding === SourceRequestEnding.answered) {
-        const answeredVehicleDocuments = await this.#loadCachedDocuments(vin, sourceFetcher, false);
-        if (answeredVehicleDocuments === undefined) {
+        const answeredSourceDocuments = await this.#loadCachedDocuments(vin, sourceFetcher);
+        if (answeredSourceDocuments === undefined) {
           throw new FailedSharedSourceRequestFault({
             message: `The ${sourceSystem.title} answered the request another search sent, but its cache could not be read.`,
             fix: "Check that the cache of the source systems' last answers can be reached.",
           });
         }
-        return answeredVehicleDocuments;
+        return answeredSourceDocuments;
       }
       // it ended before this search listened: no request is on its way now, so it is locked again,
       // unless the search has waited all its time, so the loop ends
@@ -216,17 +257,17 @@ export class SearchingDocuments extends ApplicationService implements SearchingD
       }
       heldSourceRequestLock = await this.#lockSourceRequest(vin, sourceFetcher);
     }
-    let vehicleDocuments: VehicleDocumentList["documents"];
+    let sourceDocuments: SourceDocument[];
     let fetchedAt: Date;
     try {
       // the breaker lets the request through, closed or as its one trial, and counts how it ends,
       // past the time the search waits for it, up to its API's timeout
-      ({ vehicleDocuments, fetchedAt } = await sourceCircuitBreaker.execute(async () => {
+      ({ sourceDocuments, fetchedAt } = await sourceCircuitBreaker.execute(async () => {
         const rawSourceDocuments = await fetch(vin.value);
         return {
           fetchedAt: this.#clock.readCurrentTime(),
-          vehicleDocuments: rawSourceDocuments.map((rawSourceDocument) =>
-            VehicleDocumentFactory.create(rawSourceDocument, sourceSystem, false),
+          sourceDocuments: rawSourceDocuments.map((rawSourceDocument) =>
+            SourceDocumentFactory.create(rawSourceDocument, sourceSystem),
           ),
         };
       }));
@@ -236,7 +277,7 @@ export class SearchingDocuments extends ApplicationService implements SearchingD
     }
     this.#sourceCacheRepository
       .storeSourceCache(
-        { sourceSystem, vin, vehicleDocuments },
+        { sourceSystem, vin, sourceDocuments },
         // counted from the fetch, not the write, so no cache is served past its lifetime
         new Date(fetchedAt.getTime() + cachePolicy.cacheLifetimeMs),
       )
@@ -250,7 +291,7 @@ export class SearchingDocuments extends ApplicationService implements SearchingD
           this.#unlockSourceRequest(heldSourceRequestLock, false);
         },
       );
-    return vehicleDocuments;
+    return sourceDocuments;
   }
 
   /** Locks the request to the source system for the VIN, on its way until its API's own timeout drops it; none where the lock cannot be reached, the search then sending its own request. */
@@ -286,35 +327,34 @@ export class SearchingDocuments extends ApplicationService implements SearchingD
       );
   }
 
-  /** The source system's documents as `sourceAnswer` — fetched now, else its cache — or why it yields none as `faultAnswer`: it failed, answered with what cannot be read, or not within the deadline, whose late answer is then ignored, or could not be fetched for any other fault, which only the internal log tells apart. */
+  /** The source system's documents as `sourceAnswer` — fetched now, else its cache — or why it yields none as `faultAnswer`: it failed, answered with what cannot be read, or not within the deadline, whose late answer is then ignored, or could not be fetched for any other fault, which only the internal log tells apart; its outcome counted by the search (DOCVIEWER-FR-016). */
   async #awaitSourceAnswer(
     vin: Vin,
     sourceFetcher: SourceFetcher,
-    sourceDocumentsPromise: Promise<VehicleDocumentList["documents"]>,
-  ): Promise<
-    | { sourceSystem: SourceSystem; sourceAnswer: VehicleDocumentList["documents"] }
-    | { sourceSystem: SourceSystem; faultAnswer: UnavailableSourceFault }
-  > {
+    sourceDocumentsPromise: Promise<SourceDocument[]>,
+  ): Promise<SourceSystemAnswer> {
     const { sourceSystem, fetchPolicy } = sourceFetcher;
     let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
     try {
+      const originSourceDocuments = await Promise.race([
+        sourceDocumentsPromise,
+        new Promise<never>((_resolve, reject) => {
+          deadlineTimer = setTimeout(
+            () =>
+              reject(
+                new LateSourceAnswerFault({
+                  message: `The ${sourceSystem.title} did not answer within ${fetchPolicy.answerDeadlineMs / 1_000} seconds.`,
+                  fix: `Check why the ${sourceSystem.title} is slow to answer.`,
+                }),
+              ),
+            fetchPolicy.answerDeadlineMs,
+          );
+        }),
+      ]);
       return {
         sourceSystem,
-        sourceAnswer: await Promise.race([
-          sourceDocumentsPromise,
-          new Promise<never>((_resolve, reject) => {
-            deadlineTimer = setTimeout(
-              () =>
-                reject(
-                  new LateSourceAnswerFault({
-                    message: `The ${sourceSystem.title} did not answer within ${fetchPolicy.answerDeadlineMs / 1_000} seconds.`,
-                    fix: `Check why the ${sourceSystem.title} is slow to answer.`,
-                  }),
-                ),
-              fetchPolicy.answerDeadlineMs,
-            );
-          }),
-        ]),
+        sourceAnswer: originSourceDocuments,
+        fromCache: false,
       };
     } catch (sourceError) {
       // only the use case's own fault is told apart; any other is for the internal log
@@ -325,9 +365,13 @@ export class SearchingDocuments extends ApplicationService implements SearchingD
       this.reportProblem(
         sourceError instanceof Error ? sourceError : new Error(String(sourceError)),
       );
-      const cachedVehicleDocuments = await this.#loadCachedDocuments(vin, sourceFetcher, true);
-      if (cachedVehicleDocuments !== undefined) {
-        return { sourceSystem, sourceAnswer: cachedVehicleDocuments };
+      const cachedSourceDocuments = await this.#loadCachedDocuments(vin, sourceFetcher);
+      if (cachedSourceDocuments !== undefined) {
+        return {
+          sourceSystem,
+          sourceAnswer: cachedSourceDocuments,
+          fromCache: true,
+        };
       }
       return {
         sourceSystem,
@@ -342,12 +386,11 @@ export class SearchingDocuments extends ApplicationService implements SearchingD
     }
   }
 
-  /** The documents of the source system's cache for the VIN, each with the time it was fetched, marked as from the cache where `isFromCache` — not where its source system has just answered with them; none where no cache is kept — the cache expires with its lifetime — or it cannot be read. */
+  /** The documents of the source system's cache for the VIN, each with the time it was fetched; none where no cache is kept — the cache expires with its lifetime — or it cannot be read. */
   async #loadCachedDocuments(
     vin: Vin,
     { sourceSystem }: SourceFetcher,
-    isFromCache: boolean,
-  ): Promise<VehicleDocumentList["documents"] | undefined> {
+  ): Promise<SourceDocument[] | undefined> {
     try {
       const rawCachedDocuments = await this.#sourceCacheRepository.loadSourceCache(
         sourceSystem,
@@ -363,7 +406,7 @@ export class SearchingDocuments extends ApplicationService implements SearchingD
         });
       }
       return rawCachedDocuments.map((rawCachedDocument: unknown) =>
-        VehicleDocumentFactory.create(rawCachedDocument, sourceSystem, isFromCache),
+        SourceDocumentFactory.create(rawCachedDocument, sourceSystem),
       );
     } catch (loadError) {
       this.reportProblem(loadError instanceof Error ? loadError : new Error(String(loadError)));
@@ -371,35 +414,45 @@ export class SearchingDocuments extends ApplicationService implements SearchingD
     }
   }
 
-  #vehicleDocumentListDTOOf(
-    vehicleDocumentList: VehicleDocumentList,
-    unavailableSourceFaultBySourceName: Partial<
-      Record<SourceSystem["name"], UnavailableSourceFault>
-    >,
-  ): DocViewerDTOs.VehicleDocumentList {
-    const unavailableSourceFaultEntries = Object.entries(unavailableSourceFaultBySourceName);
-    return DocViewerDTOs.VehicleDocumentList.of({
-      vin: vehicleDocumentList.vin.value,
-      documents: vehicleDocumentList.documents.map((vehicleDocument) => ({
-        metadata: {
-          source: vehicleDocument.metadata.source.name,
-          id: vehicleDocument.metadata.id,
-          type: vehicleDocument.metadata.type,
-          title: vehicleDocument.metadata.title,
-          fetchedAt: vehicleDocument.metadata.fetchedAt.toISOString(),
-          url: vehicleDocument.metadata.url,
-        },
-        ...(vehicleDocument.fromCache && { fromCache: true as const }),
-        content: { ...vehicleDocument.content },
-      })),
-      ...(unavailableSourceFaultEntries.length > 0 && {
+  #searchDocumentsOutcomeDTOOf(
+    vin: Vin,
+    sourceSystemAnswers: readonly SourceSystemAnswer[],
+  ): DocViewerDTOs.SearchDocumentsOutcome {
+    const goodAnswers = sourceSystemAnswers.flatMap((sourceSystemAnswer) =>
+      "sourceAnswer" in sourceSystemAnswer ? [sourceSystemAnswer] : [],
+    );
+    const faultAnswers = sourceSystemAnswers.flatMap((sourceSystemAnswer) =>
+      "faultAnswer" in sourceSystemAnswer ? [sourceSystemAnswer] : [],
+    );
+    return DocViewerDTOs.SearchDocumentsOutcome.of({
+      searchInput: { source: "vehicle", vin: vin.value },
+      sources: Object.fromEntries(
+        goodAnswers.map(({ sourceSystem, sourceAnswer, fromCache }) => [
+          sourceSystem.name,
+          {
+            fromCache,
+            documents: sourceAnswer.map((sourceDocument) => ({
+              metadata: {
+                source: sourceDocument.metadata.source.name,
+                id: sourceDocument.metadata.id,
+                type: sourceDocument.metadata.type,
+                title: sourceDocument.metadata.title,
+                fetchedAt: sourceDocument.metadata.fetchedAt.toISOString(),
+                url: sourceDocument.metadata.url,
+              },
+              content: { ...sourceDocument.content },
+            })),
+          },
+        ]),
+      ),
+      ...(faultAnswers.length > 0 && {
         unavailableSources: Object.fromEntries(
-          unavailableSourceFaultEntries.map(([sourceName, unavailableSourceFault]) => [
-            sourceName,
+          faultAnswers.map(({ sourceSystem, faultAnswer }) => [
+            sourceSystem.name,
             {
-              name: unavailableSourceFault.name,
-              message: unavailableSourceFault.message,
-              fix: unavailableSourceFault.fix,
+              name: faultAnswer.name,
+              message: faultAnswer.message,
+              fix: faultAnswer.fix,
             },
           ]),
         ),

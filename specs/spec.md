@@ -6,7 +6,7 @@ its own stories, FR and SC under its prefix: `spec-doc-viewer.md` holds
 
 | Spec | Prefix | What it covers |
 |---|---|---|
-| [Document Viewer](spec-doc-viewer.md) | DOCVIEWER | One search by VIN over the Sales and Service systems, answering with every document of the vehicle in one list. |
+| [Document Viewer](spec-doc-viewer.md) | DOCVIEWER | One search by VIN over the Sales and Service systems, answering with every document of the vehicle grouped by source system. |
 
 - [plan.json](plan.json) — every story and the stories it depends on: the roadmap.
 - [manifest.md](manifest.md) — how work on a story is carried out and finished here.
